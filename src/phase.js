@@ -11,12 +11,13 @@ export function polyCycleTarget(beatsA, beatsB) {
 }
 
 // How many pulses each DUAL LIBRE metronome fires before the pair realigns.
-// Two independent integer BPMs starting together land back in phase after
+// Two independent BPMs starting together land back in phase after
 // 60/gcd(bpmA,bpmB) seconds; A has fired bpmA/gcd pulses by then, B bpmB/gcd.
 export function libreCycleTargets(bpmA, bpmB) {
-  const a = Math.round(bpmA), b = Math.round(bpmB);
+  // en centésimas: la práctica conserva la relación y puede dejar 48,75
+  const a = Math.round(bpmA * 100), b = Math.round(bpmB * 100);
   const g = gcd(a, b) || 1;
-  return { targetA: a / g, targetB: b / g, seconds: 60 / g };
+  return { targetA: a / g, targetB: b / g, seconds: 6000 / g };
 }
 
 // Reduces a DUAL SINC relation (deriv:base) to lowest terms and flags whether
@@ -38,44 +39,6 @@ export function perceptualBand(deriv, base) {
   if (product <= 12) return "integrable";
   if (product <= 40) return "separable";
   return "textura";
-}
-
-// Euclidean rhythm E(k,n): distributes k onsets as evenly as possible across
-// n slots (Bjorklund's algorithm). Most traditional world rhythms — the
-// Cuban tresillo E(3,8), the cinquillo E(5,8), the bossa nova clave E(5,16) —
-// are a single (k,n) pair. Returns a boolean array of length n, rotated so
-// slot 0 is always an onset. Reference: Toussaint, "The Euclidean Algorithm
-// Generates Traditional Musical Rhythms" (2005).
-export function euclideanRhythm(k, n) {
-  if (n <= 0) return [];
-  if (k <= 0) return new Array(n).fill(false);
-  if (k >= n) return new Array(n).fill(true);
-
-  const counts = [];
-  const remainders = [k];
-  let divisor = n - k;
-  let level = 0;
-  while (true) {
-    counts[level] = Math.floor(divisor / remainders[level]);
-    remainders[level + 1] = divisor % remainders[level];
-    divisor = remainders[level];
-    level += 1;
-    if (remainders[level] <= 1) break;
-  }
-  counts[level] = divisor;
-
-  const pattern = [];
-  const build = (lvl) => {
-    if (lvl === -1) pattern.push(false);
-    else if (lvl === -2) pattern.push(true);
-    else {
-      for (let i = 0; i < counts[lvl]; i++) build(lvl - 1);
-      if (remainders[lvl] !== 0) build(lvl - 2);
-    }
-  };
-  build(level);
-  const first = pattern.indexOf(true);
-  return pattern.slice(first).concat(pattern.slice(0, first));
 }
 
 // Accent indices for an additive (aksak) meter — groups like [3,3,2] for an
@@ -141,4 +104,24 @@ export function cycleRemaining(pulseCount, target) {
 export function isSyncPulse(pulseCount, target) {
   if (!target || target <= 0) return false;
   return pulseCount > 1 && cycleIndex(pulseCount, target) === 0;
+}
+
+// Tap tempo: registra el toque en `taps` y devuelve el BPM, o null si todavía no
+// alcanza. Tras una pausa larga se empieza de cero: el hueco no es un pulso.
+export const TAP_PAUSA = 3000; // ms
+export function tapTempo(taps, now) {
+  if (taps.length && now - taps[taps.length - 1] > TAP_PAUSA) taps.length = 0;
+  taps.push(now);
+  if (taps.length > 6) taps.shift();
+  if (taps.length < 2) return null;
+  const v = Math.round((60000 * (taps.length - 1)) / (now - taps[0]));
+  return v >= 1 && v <= 600 ? v : null;
+}
+
+// El siguiente escalón de la práctica progresiva. El máximo se toca un paso
+// entero: recién cuando ya se practicó se decide qué hacer.
+export function siguientePaso(actual, { bpmStart, bpmMax, increment, onMax }) {
+  if (actual < bpmMax) return { bpm: Math.min(actual + increment, bpmMax), fin: false };
+  if (onMax === "restart") return { bpm: bpmStart, fin: false };
+  return { bpm: actual, fin: onMax === "stop" };
 }

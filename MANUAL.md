@@ -36,7 +36,7 @@ La aplicación siempre tiene **dos metrónomos activos: A (rojo) y B (celeste)**
 
 El audio se distribuye en **estéreo**: A suena a la izquierda, B a la derecha. Si uno está silenciado o detenido, el otro centra automáticamente.
 
-Atajo global: **Espacio** o **Enter** inician/detienen ambos metrónomos a la vez (se ignora si el foco está en un campo de texto).
+Atajo global: **Espacio** inicia/detiene ambos metrónomos a la vez, y **Enter** también, salvo sobre un botón, donde activa ese botón (los dos se ignoran si el foco está en un campo de texto).
 
 ---
 
@@ -217,7 +217,7 @@ Si tienes las dos secuencias encendidas, el archivo trae **una pista por voz**, 
 
 El panel **PRÁCTICA**, presente en los tres modos, tiene dos pestañas.
 
-**PROGRESIVA** — sube el BPM automáticamente en pasos: BPM inicial (desde 30), BPM máximo, incremento y segundos entre pasos (desde 1 segundo). Al llegar al máximo puedes elegir que se detenga, se mantenga o vuelva a empezar.
+**PROGRESIVA** — sube el BPM automáticamente en pasos: BPM inicial (desde 30), BPM máximo, incremento y segundos entre pasos (desde 1 segundo). El máximo se practica un paso entero; después puedes elegir que se detenga, se mantenga o vuelva a empezar.
 
 El cambio de tempo es **continuo**: el metrónomo no se corta ni vuelve al pulso 1 en cada incremento, y el contador de compases sigue de largo. El número de BPM destella en amarillo en el instante del cambio, para que distingas si aceleró el metrónomo o aceleraste tú.
 

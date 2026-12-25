@@ -13,12 +13,6 @@ body {
   min-height: 100vh;
 }
 
-@keyframes fillArc {
-  from { stroke-dashoffset: 1; }
-  to   { stroke-dashoffset: 0; }
-}
-
-
 @keyframes slowSpin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
@@ -32,13 +26,6 @@ body {
   border-radius: 4px;
 }
 
-/* waveBurst animaba `r` y `stroke-width`, que obligan a repintar en cada cuadro.
-   Con transform y opacity el navegador lo compone sin volver a pintar. */
-@keyframes waveBurst {
-  from { transform: scale(1);   opacity: 0.9; }
-  to   { transform: scale(4.8); opacity: 0; }
-}
-
 /* Con la preferencia de menos movimiento, nada se mueve solo. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -46,4 +33,39 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Tres pantallas: celular vertical apila todo; PC ancha y celular acostado ponen
+   el dibujo fijo a la izquierda y los controles a la derecha, así el tempo se ve
+   sin bajar. Los !important son porque los estilos base van en línea. */
+@media (min-width: 1000px), (orientation: landscape) and (max-height: 520px) {
+  .modo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 32px;
+    align-items: start;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+  .modo > * { grid-column: 2; width: 100%; }
+  .modo > .dibujo {
+    grid-column: 1;
+    grid-row: 1 / span 9;
+    position: sticky;
+    top: 24px;
+    align-self: start;
+  }
+  .modo .dibujo svg { max-height: calc(100vh - 250px); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .pagina { padding-top: 12px !important; }
+  .modo { column-gap: 16px; }
+  .modo > .dibujo { top: 8px; }
+  .modo .dibujo svg { max-height: calc(100vh - 175px); }
+  .transporte { height: 60px !important; }
+  .transporte button { width: 48px !important; height: 48px !important; }
+}
+/* celular vertical: el dibujo deja lugar para que el tempo se vea sin bajar */
+@media (orientation: portrait) and (max-width: 560px) {
+  .modo .dibujo svg { max-height: 34vh; }
 }

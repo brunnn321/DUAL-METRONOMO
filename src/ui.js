@@ -31,13 +31,13 @@ export const RAD = { sm: 6, md: 8, lg: 12, pill: 999 };
 // Los tonos de texto están elegidos por contraste medido sobre el fondo de
 // tarjeta (#1e2028), no a ojo:
 //   muted  5,3:1   — por encima del mínimo de 4,5:1 para texto
-//   faint  3,4:1   — solo para lo decorativo, nunca para algo que haya que leer
+//   faint  4,8:1   — texto secundario
 // El #555 que se usaba antes daba 2,25:1, menos de la mitad de lo exigido.
 export const TX = {
   strong: "#f0f2f5",
   base:   "#c3c9d4",
   muted:  "#8b94a5",
-  faint:  "#6b7484",
+  faint:  "#828c9d",
 };
 
 export const BG = {
@@ -65,9 +65,6 @@ export const etiqueta = (color = TX.muted) => ({
   letterSpacing: 1.5,
   textTransform: "uppercase",
 });
-
-// El foco tiene que verse: sin esto no se puede usar con teclado.
-export const FOCO = `2px solid ${VOZ.practica}`;
 
 // Ancho único de contenido: el visualizador y los paneles comparten eje, si no
 // parecen dos aplicaciones pegadas.

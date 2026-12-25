@@ -352,7 +352,7 @@ describe('exportación de la secuencia de compases', () => {
     const spec = specForState({ ...state, mode: 'metrica', relBase: 4, relDeriv: 5, relBpmBase: 120 });
     expect(spec.fileName).toContain('secuencia');
     expect(spec.bpm).toBe(90);
-    expect(spec.tracks).toHaveLength(1); // solo A encendida
+    expect(spec.tracks).toHaveLength(2); // A en secuencia, B con su patrón de siempre
   });
 
   it('escribe un cambio de compás por cada paso, con el denominador real', () => {
@@ -451,5 +451,22 @@ describe('exportación con las dos secuencias encendidas', () => {
     const spec = specForState({ seqOnA: true, seqStepsA: a, seqBpmA: 90, seqOnB: true, seqStepsB: b, seqBpmB: 120 });
     const ultimo = Math.max(...spec.tracks.flatMap((t) => t.events.map((e) => e.tick)));
     expect(spec.totalTicks).toBeGreaterThanOrEqual(ultimo);
+  });
+});
+
+describe('la secuencia exporta todo lo que suena', () => {
+  const st = { mode: 'metrica', relBase: 4, relDeriv: 5, relBpmBase: 90, metA: { bpm: 90 }, metB: { bpm: 112.5 },
+    seqOnA: true, seqBpmA: 90, seqBpmB: 112.5, seqStepsA: [{ measures: 1, num: 4, den: 4, sub: 5 }] };
+  it('escribe las partes de cada pulso y la voz B', () => {
+    const spec = specForState(st);
+    expect(spec.exact).toBe(true);
+    expect(spec.tracks[0].events).toHaveLength(4 * 5 * 8);
+    expect(spec.tracks[0].events[1].tick).toBe(spec.ppq / 5);
+    expect(spec.tracks[1].name).toContain('112.5 BPM');
+    expect(spec.tracks[1].count).toBe(5 * 8); // 5 pulsos de B por cada 4 de A
+  });
+  it('el nombre de la pista llega legible al DAW', () => {
+    const txt = String.fromCharCode(...exportForState({ ...st, seqStepsA: [{ measures: 2, num: 4, den: 4 }, { measures: 3, num: 3, den: 4 }] }).bytes);
+    expect(txt).toContain('2x4/4 - 3x3/4');
   });
 });

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Play, Square, Volume2, VolumeX, ChevronRight, Lightbulb } from "lucide-react";
 // phase/cycle math lives in its own module so it can be unit-tested — see phase.test.js
-import { lcm, polyCycleTarget, libreCycleTargets, cycleIndex, cycleRemaining, isSyncPulse, derivedBpm, reduceRatio, perceptualBand, accentSet, groupsFromIndices, effectiveGroups } from "./phase.js";
+import { lcm, polyCycleTarget, libreCycleTargets, cycleIndex, cycleRemaining, tapTempo, siguientePaso, isSyncPulse, derivedBpm, reduceRatio, perceptualBand, accentSet, groupsFromIndices, effectiveGroups } from "./phase.js";
 import { loadSettings, saveSettings } from "./settings.js";
 // secuencia de compases (pestaña SECUENCIA de PRÁCTICA) — cálculo puro, testeable
 import { pulseAt, sequenceLabel, normalizeSequence, normalizeStep, normalizePresets, savePreset, deletePreset, DEFAULT_SEQUENCE, DEN_VALUES, MAX_NUM, MAX_SUB } from "./sequence.js";
@@ -25,6 +25,8 @@ const SOUNDS = [
   { key:"rim",   label:"RIM"   }, { key:"hat",   label:"HAT"   },
 ];
 
+const fmtBpm = (v) => (Number.isInteger(v) ? v : +v.toFixed(2));
+
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 // Rango continuo 2..21. Antes la lista saltaba el 10, el 12 y el 14, así que no
@@ -44,6 +46,9 @@ const NEEDS_RESTART = new Set(["timeSig", "subdivision"]);
 // Cuánto agenda el scheduler por adelantado. rescaleGrid() ancla el cambio de
 // tempo más allá de este horizonte para no pisar pulsos que ya salieron.
 const LOOKAHEAD = 0.1;
+// Un golpe que ya se atrasó más que esto no se toca: tras un cuelgue salían todos
+// los pendientes juntos. La grilla avanza igual, así que se retoma en su lugar.
+const TARDE = 0.05;
 
 // Niveles relativos al volumen del pulso. Antes la subdivisión sonaba idéntica
 // al pulso que divide, con lo cual no se distinguía el tiempo de sus divisiones
@@ -106,7 +111,7 @@ function NumberSelect({ label, value, values, onChange, accent, nombres }) {
       )}
       <select value={value} onChange={(e) => onChange(parseInt(e.target.value))} style={{
         background:"#252830", border:`1px solid ${accent}`, borderRadius:RAD.sm, color:accent,
-        fontFamily:"'JetBrains Mono',monospace", fontSize:FS.body, fontWeight:700,
+        fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.body, fontWeight:700,
         padding:"6px 10px", outline:"none", cursor:"pointer", minWidth:66,
       }}>
         {values.map((v) => (
@@ -127,8 +132,8 @@ function ModeSelector({ mode, setMode }) {
           <button key={k} onClick={() => setMode(k)} style={{
             flex:1, background: on ? `${color}1a` : "none",
             border:`1px solid ${on ? color : "transparent"}`,
-            borderRadius:RAD.sm, color: on ? color : "#444",
-            fontFamily:"'JetBrains Mono',monospace", fontSize:FS.micro,
+            borderRadius:RAD.sm, color: on ? color : TX.muted,
+            fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.micro,
             fontWeight: on ? 600 : 400, padding:"8px 10px",
             cursor:"pointer", letterSpacing:0.5, transition:"all 0.15s",
             boxShadow: on ? `0 0 10px ${color}33` : "none",
@@ -306,7 +311,8 @@ function CircularVisualizer({
   });
 
   useEffect(() => {
-    if (movimientoReducido()) return;
+    // con menos movimiento no se anima nada, pero el pulso que suena se enciende igual
+    const quieto = movimientoReducido();
     if (!runningA && !runningB) return;
     if (vizStyle === "tree") return;
     let raf;
@@ -345,7 +351,7 @@ function CircularVisualizer({
         if (!el) continue;
         const on = i === act;
         // escala, no radio: el radio obliga a repintar y la escala no
-        const k = on ? 1 + lect.brillo * 0.5 : 1;
+        const k = on && !quieto ? 1 + lect.brillo * 0.5 : 1;
         el.setAttribute("transform", `translate(${el.dataset.cx} ${el.dataset.cy}) scale(${k.toFixed(3)}) translate(-${el.dataset.cx} -${el.dataset.cy})`);
         el.setAttribute("fill", on ? el.dataset.vivo : el.dataset.base);
       }
@@ -353,7 +359,7 @@ function CircularVisualizer({
       // Un solo halo por voz que se muda al pulso que suena, en vez de dos
       // círculos que se montaban y desmontaban en cada golpe.
       if (halo.current) {
-        if (act >= 0 && pts[act]) {
+        if (act >= 0 && pts[act] && !quieto) {
           const [hx, hy] = pts[act];
           halo.current.setAttribute("transform", `translate(${hx} ${hy}) scale(${(0.6 + (1 - lect.brillo) * 1.4).toFixed(3)}) translate(${-hx} ${-hy})`);
           halo.current.setAttribute("cx", hx);
@@ -364,7 +370,7 @@ function CircularVisualizer({
         }
       }
 
-      const frac = lect ? lect.frac : 0;
+      const frac = !lect ? 0 : quieto ? lect.activo / Math.max(1, pts.length) : lect.frac;
       // el arco se llena con la fracción real del compás, no con una animación
       // de CSS de duración fija que se reiniciaba remontando el elemento
       const off = (1 - frac).toFixed(4);
@@ -380,7 +386,7 @@ function CircularVisualizer({
       }
       // la onda sale del 1, y se apaga creciendo
       if (onda.current) {
-        if (act === 0 && lect.brillo > 0) {
+        if (act === 0 && lect.brillo > 0 && !quieto) {
           const s = 1 + (1 - lect.brillo) * 3.2;
           onda.current.setAttribute("transform", `translate(${cx} ${cy - r}) scale(${s.toFixed(3)}) translate(${-cx} ${-(cy - r)})`);
           onda.current.setAttribute("opacity", (lect.brillo * 0.8).toFixed(3));
@@ -399,7 +405,7 @@ function CircularVisualizer({
         const ga = pintar(la, puntosA, haloA, arcoA, estelaA, estelaHaloA, cabezaA, cabezaHaloA, ondaA, v.pointsA, rA);
         const gb = pintar(lb, puntosB, haloB, arcoB, estelaB, estelaHaloB, cabezaB, cabezaHaloB, ondaB, v.pointsB, rB);
         // el latido del marco: el 1 de cualquiera de las dos voces
-        if (marco.current) {
+        if (marco.current && !quieto) {
           const g = Math.max(ga, gb);
           marco.current.style.transform = `scale(${(1 + g * 0.035).toFixed(4)})`;
         }
@@ -549,7 +555,7 @@ function CircularVisualizer({
           )}
           <text x={cx} y={showMcm ? cy - 10 : cy + 10} textAnchor="middle"
             fill={syncFlash ? "#fff" : "#ddd"} fontSize={30}
-            fontFamily="'JetBrains Mono',monospace" fontWeight="800"
+            fontFamily="'JetBrains Mono Variable',monospace" fontWeight="800"
             style={{ transition:"fill 0.2s", filter: syncFlash ? "drop-shadow(0 0 10px #fff)" : "none" }}>{label}</text>
           {showMcm && (
             <text x={cx} y={cy+13} textAnchor="middle" fill="#999" fontSize={11} fontFamily="monospace" fontWeight="600">
@@ -594,6 +600,8 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
   totalAOverride, totalBOverride, groupsAOverride, groupsBOverride }) {
   const S = 680, H = 470;
   const X0 = 60, X1 = 620, BAR = 235;
+  // distancia a la barra: el dibujo quieto y la rama encendida usan las mismas
+  const Y_HOJA = 14, Y_GRUPO = 102, Y_RAIZ = 190;
   const CA = "#ff6b4a", CB = "#4ad9ff", HOT = "#4aff9a";
 
   const ramaA = useRef(null), ramaB = useRef(null);
@@ -622,7 +630,7 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
 
   // ── el bucle de dibujo ──────────────────────────────────────────────────────
   useEffect(() => {
-    if (movimientoReducido()) return;           // regla `reduced-motion`
+    const quieto = movimientoReducido();        // regla `reduced-motion`: enciende, no mueve
     if (!runningA && !runningB) return;
     let raf;
     const vida = DUR.slow / 1000;
@@ -631,15 +639,20 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
       const ctx = ctxRef?.current;
       if (!ctx || ctx.state === "closed") return;
       const hit = pulsoEn(buf.current, ctx.currentTime);
-      const brillo = hit ? decay(hit.desde, vida) : 0;
-      const activo = hit && brillo > 0 ? hit.pulso.idx : -1;
+      // En DUAL TEMPO el búfer guarda un pulso por tiempo y las hojas son sus
+      // partes: el índice sale de repartir el pulso, igual que en el círculo.
+      const n = plan_.total;
+      const parte = hit && plan_.usaSub ? hit.pulso.paso / n : 0;
+      const idx = !hit ? -1 : parte > 0 ? Math.min(n - 1, Math.floor(hit.desde / parte)) : Math.min(n - 1, hit.pulso.idx);
+      const brillo = !hit ? 0 : parte > 0 ? decay(hit.desde - idx * parte, Math.min(vida, parte)) : decay(hit.desde, vida);
+      const activo = brillo > 0 ? idx : -1;
 
       for (let i = 0; i < hojas.current.length; i++) {
         const el = hojas.current[i];
         if (!el) continue;
         const on = i === activo;
         // escala en vez de radio: el radio obliga a repintar, la escala no
-        const k = on ? 1 + brillo * 0.9 : 1;
+        const k = on && !quieto ? 1 + brillo * 0.9 : 1;
         el.setAttribute("transform", `translate(${el.dataset.cx} ${el.dataset.cy}) scale(${k.toFixed(3)}) translate(-${el.dataset.cx} -${el.dataset.cy})`);
         el.setAttribute("opacity", on ? 1 : 0.5);
         if (on) el.setAttribute("fill", HOT);
@@ -648,9 +661,9 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
 
       if (halo.current) {
         const h = halo.current;
-        if (activo >= 0) {
+        if (activo >= 0 && !quieto) {
           const cx = plan_.layout.leaves[activo].x;
-          const cy = BAR + (arriba ? -12 : 12);
+          const cy = BAR + (arriba ? -Y_HOJA : Y_HOJA);
           h.setAttribute("cx", cx);
           h.setAttribute("cy", cy);
           // el halo crece mientras se apaga: es la onda del golpe
@@ -667,7 +680,7 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
           const path = activePath(plan_.layout, activo);
           if (path) {
             const dir = arriba ? -1 : 1;
-            const yH = BAR + dir * 12, yG = BAR + dir * 105, yR = BAR + dir * 175;
+            const yH = BAR + dir * Y_HOJA, yG = BAR + dir * Y_GRUPO, yR = BAR + dir * Y_RAIZ;
             rama.current.setAttribute("d",
               `M ${(X0 + finX) / 2} ${yR - dir * RADIO.raiz} L ${path.groupX} ${yG + dir * RADIO.grupo} M ${path.groupX} ${yG - dir * RADIO.grupo} L ${path.leafX} ${yH + dir * plan_.r}`);
           }
@@ -698,7 +711,7 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
     const centro = (X0 + finX) / 2;   // centro real de lo dibujado
     const color = arriba ? CA : CB;
     const dir   = arriba ? -1 : 1;
-    const yHoja = BAR + dir * 14, yGrupo = BAR + dir * 102, yRaiz = BAR + dir * 190;
+    const yHoja = BAR + dir * Y_HOJA, yGrupo = BAR + dir * Y_GRUPO, yRaiz = BAR + dir * Y_RAIZ;
     hojas.current = [];
 
     return (
@@ -735,13 +748,13 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
         {layout.groups.map((g, i) => (
           <g key={`n${i}`}>
             <circle cx={g.x} cy={yGrupo} r={RADIO.grupo} fill="#1e2028" stroke={color} strokeWidth={2} />
-            <text x={g.x} y={yGrupo + 4} textAnchor="middle" fontFamily="'JetBrains Mono',monospace"
+            <text x={g.x} y={yGrupo + 4} textAnchor="middle" fontFamily="'JetBrains Mono Variable',monospace"
               fontSize={12} fontWeight={700} fill={color}>{g.size}</text>
           </g>
         ))}
 
         <circle cx={centro} cy={yRaiz} r={RADIO.raiz} fill="#1e2028" stroke={color} strokeWidth={2.5} />
-        <text x={centro} y={yRaiz + 5} textAnchor="middle" fontFamily="'JetBrains Mono',monospace"
+        <text x={centro} y={yRaiz + 5} textAnchor="middle" fontFamily="'JetBrains Mono Variable',monospace"
           fontSize={FS.body} fontWeight={800} fill={color}>{p.etiqueta}</text>
       </g>
     );
@@ -770,7 +783,6 @@ function TreeVisualizer({ metA, metB, runningA, runningB, fullscreen, ctxRef, pu
 function PoliPanel({ bpmBase, base, derivado, onBpmBase, onBase, onDeriv, onTap, metA, metB, onChangeA, onChangeB, bpmFlash, accentViewA, accentViewB }) {
   const ratio    = `${derivado}:${base}`;
   const bpmB     = derivedBpm(bpmBase, base, derivado);
-  const fmtBpm   = (v) => Number.isInteger(v) ? v : v.toFixed(2);
   const reduced  = reduceRatio(derivado, base);
   const band     = perceptualBand(derivado, base);
   const bandLbl  = { integrable:"se integra como una figura", separable:"se oyen dos capas separadas", textura:"el oído deja de seguirlo, se oye como textura" }[band];
@@ -794,7 +806,7 @@ function PoliPanel({ bpmBase, base, derivado, onBpmBase, onBase, onDeriv, onTap,
         <div style={{ ...etiqueta(), marginBottom:SP.sm }}>BPM A</div>
         <div style={{ display:"flex", alignItems:"center", gap:SP.lg }}>
           <div style={{
-            fontFamily:"'JetBrains Mono',monospace", fontSize:FS.hero, fontWeight:700, lineHeight:1, minWidth:96,
+            fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.hero, fontWeight:700, lineHeight:1, minWidth:96,
             color: bpmFlash ? "#ffd04a" : "#ff6b4a",
             textShadow: bpmFlash ? "0 0 18px #ffd04a" : "none",
             transition: bpmFlash ? "none" : "color 0.45s, text-shadow 0.45s",
@@ -805,7 +817,7 @@ function PoliPanel({ bpmBase, base, derivado, onBpmBase, onBase, onDeriv, onTap,
             <input type="range" min={1} max={600} value={bpmBase}
               onChange={(e) => onBpmBase(parseInt(e.target.value))}
               style={{ width:"100%", accentColor:"#ff6b4a" }} />
-            <button onClick={onTap} style={{ background:"#ff6b4a14", border:"1px solid #ff6b4a44", borderRadius:RAD.md, color:"#ff6b4a", fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, fontWeight:600, padding:"8px", cursor:"pointer", letterSpacing:1, marginTop:4 }}>TAP TEMPO</button>
+            <button onClick={onTap} style={{ background:"#ff6b4a14", border:"1px solid #ff6b4a44", borderRadius:RAD.md, color:"#ff6b4a", fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, fontWeight:600, padding:"8px", cursor:"pointer", letterSpacing:1, marginTop:4 }}>TAP TEMPO</button>
             <div style={{ display:"flex", gap:SP.sm }}>
               {[-10,-1,+1,+10].map((d) => (
                 <button key={d} onClick={() => onBpmBase(Math.min(600, Math.max(1, bpmBase + d)))} style={{
@@ -851,7 +863,7 @@ function PoliPanel({ bpmBase, base, derivado, onBpmBase, onBase, onDeriv, onTap,
       }}>
         <div>
           <div style={etiqueta()}>RELACIÓN</div>
-          <div style={{ color:"#eee", fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{ratio}</div>
+          <div style={{ color:"#eee", fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{ratio}</div>
           {!reduced.isCoprime && (
             <div style={{ color:"#e0a030", fontSize:FS.micro, fontFamily:"monospace", marginTop:4 }}>
               = {reduced.num}:{reduced.den} — subdivisión, no polirritmia
@@ -860,7 +872,7 @@ function PoliPanel({ bpmBase, base, derivado, onBpmBase, onBase, onDeriv, onTap,
         </div>
         <div>
           <div style={etiqueta()}>BPM B</div>
-          <div style={{ color:"#4ad9ff", fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{fmtBpm(bpmB)}</div>
+          <div style={{ color:"#4ad9ff", fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{fmtBpm(bpmB)}</div>
         </div>
       </div>
       {reduced.isCoprime && (
@@ -910,15 +922,8 @@ function MetronomePanel({ color, state, onChange, running, onToggle, measures, b
   };
 
   const handleTap = () => {
-    const now = performance.now();
-    const taps = tapRef.current;
-    taps.push(now); if (taps.length > 6) taps.shift();
-    if (taps.length >= 2) {
-      const ints = []; for (let i = 1; i < taps.length; i++) ints.push(taps[i] - taps[i-1]);
-      const avg = ints.reduce((a, b) => a + b, 0) / ints.length;
-      const v = Math.round(60000 / avg);
-      if (v >= 1 && v <= 600) onChange({ bpm: v, baseBpm: v });
-    }
+    const v = tapTempo(tapRef.current, performance.now());
+    if (v) onChange({ bpm: v, baseBpm: v });
   };
 
   return (
@@ -953,20 +958,20 @@ function MetronomePanel({ color, state, onChange, running, onToggle, measures, b
         </button>
       </div>
       <div style={{ display: settingsOpen ? "flex" : "none", flexDirection:"column", gap:SP.lg }}>
-      <div style={{ display:"flex", alignItems:"center", gap:SP.lg }}>
+      <div style={{ display:"flex", alignItems:"center", gap:SP.lg, flexWrap:"wrap" }}>
         <div style={{
-          fontFamily:"'JetBrains Mono',monospace", fontSize:FS.hero, fontWeight:700, lineHeight:1, minWidth:96, textAlign:"center",
+          fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.hero, fontWeight:700, lineHeight:1, minWidth:96, textAlign:"center",
           color: bpmFlash ? "#ffd04a" : accent,
           textShadow: bpmFlash ? "0 0 18px #ffd04a" : "none",
           transition: bpmFlash ? "none" : "color 0.45s, text-shadow 0.45s",
         }}>
-          {Math.round(bpm)}
+          {fmtBpm(bpm)}
         </div>
-        <div style={{ flex:1, display:"flex", flexDirection:"column", gap:SP.sm }}>
+        <div style={{ flex:"1 1 170px", display:"flex", flexDirection:"column", gap:SP.sm }}>
           <input type="range" min={1} max={600} value={Math.round(bpm)}
             onChange={(e) => { const v = parseInt(e.target.value); onChange({ bpm: v, baseBpm: v }); }}
             style={{ width:"100%", accentColor:accent, cursor:"pointer" }} />
-          <button onClick={handleTap} style={{ background:`${accent}14`, border:`1px solid ${accent}44`, borderRadius:RAD.md, color:accent, fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, fontWeight:600, padding:"8px", cursor:"pointer", letterSpacing:1 }}>TAP TEMPO</button>
+          <button onClick={handleTap} style={{ background:`${accent}14`, border:`1px solid ${accent}44`, borderRadius:RAD.md, color:accent, fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, fontWeight:600, padding:"8px", cursor:"pointer", letterSpacing:1 }}>TAP TEMPO</button>
           <div style={{ display:"flex", gap:SP.sm }}>
             {[-10,-1,+1,+10].map((d) => (
               <button key={d} onClick={() => { const v = Math.min(600, Math.max(1, Math.round(bpm)+d)); onChange({ bpm: v, baseBpm: v }); }} style={{ background:"#252830", border:`1px solid ${accent}33`, borderRadius:RAD.sm, color:accent, fontFamily:"monospace", fontSize:FS.small, padding:"5px 10px", cursor:"pointer" }}>{d > 0 ? `+${d}` : d}</button>
@@ -974,7 +979,7 @@ function MetronomePanel({ color, state, onChange, running, onToggle, measures, b
           </div>
         </div>
         <div style={{ background:"#15171c", border:`1px solid ${accent}2a`, borderRadius:RAD.sm, padding:"6px 10px", textAlign:"center", minWidth:58 }}>
-          <div style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, fontWeight:700, color: running ? accent : "#333", lineHeight:1, transition:"color 0.3s" }}>{String(measures).padStart(3,"0")}</div>
+          <div style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, fontWeight:700, color: running ? accent : TX.muted, lineHeight:1, transition:"color 0.3s" }}>{String(measures).padStart(3,"0")}</div>
           <div style={{ color:TX.muted, fontSize:FS.micro, marginTop:3, fontFamily:"monospace", letterSpacing:1 }}>BAR</div>
         </div>
       </div>
@@ -1038,7 +1043,7 @@ function MetronomePanel({ color, state, onChange, running, onToggle, measures, b
             <SoundSelect label="DÉBIL"  value={weakSound}   onChange={(v) => onChange({ weakSound:v })}   accent={accent} />
           </div>
           <div style={{ display:"flex", alignItems:"center", gap:SP.sm }}>
-            <button onClick={() => onChange({ muted:!muted })} style={{ background:"none", border:"none", cursor:"pointer", color: muted ? "#333" : accent, padding:2 }}>{muted ? <VolumeX size={15} /> : <Volume2 size={15} />}</button>
+            <button onClick={() => onChange({ muted:!muted })} style={{ background:"none", border:"none", cursor:"pointer", color: muted ? TX.muted : accent, padding:2 }}>{muted ? <VolumeX size={15} /> : <Volume2 size={15} />}</button>
             <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => onChange({ volume: parseFloat(e.target.value) })} style={{ flex:1, accentColor:accent }} disabled={muted} />
             <span style={{ color:TX.muted, fontSize:FS.micro, fontFamily:"monospace", width:26, textAlign:"right" }}>{Math.round(volume*100)}</span>
           </div>
@@ -1057,7 +1062,7 @@ function MetronomePanel({ color, state, onChange, running, onToggle, measures, b
 // quede nada escondido detrás.
 function DualSwitch({ on, onToggle }) {
   return (
-    <div style={{
+    <div className="transporte" style={{
       position:"fixed", bottom:0, left:0, right:0, zIndex:1001,
       height:TRANSPORTE, display:"flex", alignItems:"center", justifyContent:"center",
       background:BG.page, borderTop:`1px solid ${BG.line}`,
@@ -1082,7 +1087,7 @@ function DualSwitch({ on, onToggle }) {
 }
 
 // ─── progressive practice ─────────────────────────────────────────────────────
-function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
+function ProgressivePractice({ onBpmChange, onActivate, onStatus, running }) {
   const [on, setOn]     = useState(false);
   const [cfg, setCfg]   = useState({ bpmStart:30, bpmMax:140, increment:5, intervalSec:120, onMax:"stop" });
   const [curBpm, setCurBpm]     = useState(30);
@@ -1092,6 +1097,8 @@ function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
   const cfgRef    = useRef(cfg);
   const onBpmRef  = useRef(onBpmChange);
   const timerRef  = useRef(null);
+  const runningRef = useRef(running);
+  useEffect(() => { runningRef.current = running; }, [running]);
   const onStatusRef = useRef(onStatus);
   useEffect(() => { cfgRef.current = cfg; }, [cfg]);
   useEffect(() => { onBpmRef.current = onBpmChange; }, [onBpmChange]);
@@ -1103,10 +1110,12 @@ function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
   const set  = (k, v) => setCfg((c) => ({ ...c, [k]:v }));
 
   const start = () => {
-    curBpmRef.current = cfg.bpmStart;
+    const desde = Math.min(cfg.bpmStart, cfg.bpmMax);
+    set("bpmStart", desde);
+    curBpmRef.current = desde;
     leftRef.current   = cfg.intervalSec;
-    setCurBpm(cfg.bpmStart); setTimeLeft(cfg.intervalSec);
-    onBpmRef.current(cfg.bpmStart); onActivate(); setOn(true);
+    setCurBpm(desde); setTimeLeft(cfg.intervalSec);
+    onBpmRef.current(desde); onActivate(); setOn(true);
   };
   const stop = () => { setOn(false); clearInterval(timerRef.current); };
 
@@ -1118,20 +1127,19 @@ function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
   useEffect(() => {
     if (!on) { clearInterval(timerRef.current); return; }
     timerRef.current = setInterval(() => {
+      // sin sonido no hay práctica: si se detuvo el metrónomo, esto también
+      if (!runningRef.current) { stop(); return; }
       const c = cfgRef.current;
       if (leftRef.current > 1) {
         leftRef.current -= 1;
         setTimeLeft(leftRef.current);
         return;
       }
-      const next = Math.min(curBpmRef.current + c.increment, c.bpmMax);
-      curBpmRef.current = next; setCurBpm(next); onBpmRef.current(next);
+      const { bpm: next, fin } = siguientePaso(curBpmRef.current, c);
+      if (fin) { stop(); return; }
+      if (next !== curBpmRef.current) { curBpmRef.current = next; setCurBpm(next); onBpmRef.current(next); }
       leftRef.current = c.intervalSec;
       setTimeLeft(c.intervalSec);
-      if (next >= c.bpmMax) {
-        if (c.onMax === "stop")    stop();
-        if (c.onMax === "restart") { curBpmRef.current = c.bpmStart; setCurBpm(c.bpmStart); onBpmRef.current(c.bpmStart); }
-      }
     }, 1000);
     return () => clearInterval(timerRef.current);
   }, [on]);
@@ -1140,7 +1148,7 @@ function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
     <div style={{ background:"#1e2028", borderRadius:RAD.lg, padding:20, border:`1px solid ${on ? "#ffd04a44" : "#252830"}`, transition:"border-color 0.3s" }}>
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
         <div style={etiqueta()}>PRÁCTICA PROGRESIVA</div>
-        <button onClick={on ? stop : start} style={{ background: on ? "#3d2a0d" : "#252830", border:`1px solid ${on ? "#ffd04a" : "#3a3d47"}`, borderRadius:RAD.sm, color: on ? "#ffd04a" : "#666", fontFamily:"monospace", fontSize:FS.small, fontWeight:600, padding:"5px 14px", cursor:"pointer", display:"flex", alignItems:"center", gap:SP.sm }}>
+        <button onClick={on ? stop : start} style={{ background: on ? "#3d2a0d" : "#252830", border:`1px solid ${on ? "#ffd04a" : "#3a3d47"}`, borderRadius:RAD.sm, color: on ? "#ffd04a" : TX.muted, fontFamily:"monospace", fontSize:FS.small, fontWeight:600, padding:"5px 14px", cursor:"pointer", display:"flex", alignItems:"center", gap:SP.sm }}>
           {on ? <Square size={11} /> : <Play size={11} />}{on ? "DETENER" : "INICIAR"}
         </button>
       </div>
@@ -1148,7 +1156,7 @@ function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
         {[["BPM INICIO","bpmStart",1,580],["BPM MÁX","bpmMax",2,600],["+ BPM","increment",1,20],["SEG / PASO","intervalSec",1,600]].map(([lbl,k,mn,mx]) => (
           <div key={k} style={{ display:"flex", flexDirection:"column", gap:SP.xs, minWidth:80 }}>
             <div style={etiqueta()}>{lbl}</div>
-            <input type="number" min={mn} max={mx} value={cfg[k]} onChange={(e) => set(k, Math.max(mn, parseInt(e.target.value)||mn))} disabled={on}
+            <input type="number" min={mn} max={mx} value={cfg[k]} onChange={(e) => set(k, Math.min(mx, Math.max(mn, parseInt(e.target.value)||mn)))} disabled={on}
               style={{ background:"#252830", border:"1px solid #3a3d47", borderRadius:RAD.sm, color: on ? "#555" : "#ddd", fontFamily:"monospace", fontSize:FS.small, padding:"4px 8px", width:"100%", outline:"none" }} />
           </div>
         ))}
@@ -1165,17 +1173,17 @@ function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
       {on && (
         <div style={{ display:"flex", gap:SP.lg, alignItems:"center", background:"#15171c", borderRadius:RAD.md, padding:"12px 16px", border:"1px solid #ffd04a22" }}>
           <div style={{ textAlign:"center" }}>
-            <div style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, color:"#ffd04a", fontWeight:700, lineHeight:1 }}>{curBpm}</div>
+            <div style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, color:"#ffd04a", fontWeight:700, lineHeight:1 }}>{curBpm}</div>
             <div style={{ color:TX.muted, fontSize:FS.micro, fontFamily:"monospace", marginTop:2 }}>BPM ACTUAL</div>
           </div>
           <ChevronRight size={14} color="#333" />
           <div style={{ textAlign:"center" }}>
-            <div style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, color:TX.faint, lineHeight:1 }}>{Math.min(curBpm + cfg.increment, cfg.bpmMax)}</div>
+            <div style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, color:TX.faint, lineHeight:1 }}>{siguientePaso(curBpm, cfg).bpm}</div>
             <div style={{ color:TX.muted, fontSize:FS.micro, fontFamily:"monospace", marginTop:2 }}>PRÓXIMO</div>
           </div>
           <div style={{ flex:1 }} />
           <div style={{ textAlign:"center" }}>
-            <div style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, fontWeight:700, color: timeLeft <= 10 ? "#ff6b4a" : "#ffd04a", lineHeight:1, transition:"color 0.3s" }}>{fmt(timeLeft)}</div>
+            <div style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, fontWeight:700, color: timeLeft <= 10 ? "#ff6b4a" : "#ffd04a", lineHeight:1, transition:"color 0.3s" }}>{fmt(timeLeft)}</div>
             <div style={{ color:TX.muted, fontSize:FS.micro, fontFamily:"monospace", marginTop:2 }}>PRÓXIMO INCREMENTO</div>
           </div>
         </div>
@@ -1192,9 +1200,9 @@ function ProgressivePractice({ onBpmChange, onActivate, onStatus }) {
 // empujaba todo hacia abajo para mostrar un solo número.
 function PhaseSyncInfo({ bpmA, bpmB, pulseCountA, running }) {
   const [open, setOpen] = useState(false);
-  const { targetA, seconds } = libreCycleTargets(bpmA, bpmB);
+  const { targetA, targetB, seconds } = libreCycleTargets(bpmA, bpmB);
   const fmt = (s) => s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s/60)}m ${Math.round(s%60)}s`;
-  const same = Math.round(bpmA) === Math.round(bpmB);
+  const same = targetA === 1 && targetB === 1;
   // la cuenta baja un paso por pulso real de A, nunca por un reloj de pared, así
   // que siempre coincide con lo que está sonando
   const remaining = cycleRemaining(pulseCountA, targetA);
@@ -1209,7 +1217,7 @@ function PhaseSyncInfo({ bpmA, bpmB, pulseCountA, running }) {
         <span style={etiqueta()}>COINCIDENCIA</span>
         <span style={{ display:"flex", alignItems:"center", gap:SP.md }}>
           {/* plegado ya muestra el número: abrirlo es opcional */}
-          <span style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.body, fontWeight:700, color: same ? "#444" : "#ffd04a" }}>
+          <span style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.body, fontWeight:700, color: same ? TX.muted : "#ffd04a" }}>
             {valor}
           </span>
           <ChevronRight size={14} color={TX.muted} style={{ transform: open ? "rotate(90deg)" : "none", transition:`transform ${DUR.fast}ms ${EASE.entra}` }} />
@@ -1218,7 +1226,7 @@ function PhaseSyncInfo({ bpmA, bpmB, pulseCountA, running }) {
       <div style={{ display: open ? "block" : "none", padding:"0 20px 16px", color:TX.faint, fontFamily:"monospace", fontSize:FS.small, lineHeight:1.6 }}>
         {same
           ? "Los dos metrónomos van al mismo BPM, así que nunca se separan."
-          : <>Con {Math.round(bpmA)} contra {Math.round(bpmB)} BPM, las dos voces vuelven a caer juntas cada <span style={{ color:"#ffd04a", fontWeight:700 }}>{fmt(seconds)}</span> — {targetA} pulsos de A.</>}
+          : <>Con {fmtBpm(bpmA)} contra {fmtBpm(bpmB)} BPM, las dos voces vuelven a caer juntas cada <span style={{ color:"#ffd04a", fontWeight:700 }}>{fmt(seconds)}</span> — {targetA} pulsos de A.</>}
       </div>
     </div>
   );
@@ -1236,7 +1244,7 @@ function SeqNum({ value, values, onChange, stop }) {
     <select value={value} onChange={(e) => onChange(Number(e.target.value))}
       onClick={stop ? (e) => e.stopPropagation() : undefined} style={{
       background:"#252830", border:"1px solid #3a3d47", borderRadius:RAD.sm, color:"#ddd",
-      fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, padding:"3px 2px",
+      fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, padding:"3px 2px",
       outline:"none", cursor:"pointer", width:40, textAlign:"center",
     }}>
       {values.map((v) => <option key={v} value={v}>{v}</option>)}
@@ -1277,7 +1285,7 @@ function SequenceColumn({ steps, onSteps, on, onToggle, pos, sel, onSel, accent,
       transition:"border-color 0.25s",
     }}>
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:SP.sm }}>
-        <span style={{ color:accent, fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, fontWeight:700 }}>
+        <span style={{ color:accent, fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, fontWeight:700 }}>
           {label} <span style={{ color:TX.faint, fontWeight:400 }}>{sequenceLabel(steps)}</span>
         </span>
       </div>
@@ -1382,8 +1390,8 @@ function SequencePractice({
                 return (
                   <button key={v} onClick={() => setDestino(v)} title={`Guardar y cargar en ${v}`} style={{
                     background: on ? c : "transparent", border:`1px solid ${on ? c : "#3a3d47"}`,
-                    borderRadius:RAD.sm, color: on ? "#15171c" : "#666",
-                    fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, fontWeight:700,
+                    borderRadius:RAD.sm, color: on ? "#15171c" : TX.muted,
+                    fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, fontWeight:700,
                     padding:"5px 10px", cursor:"pointer",
                   }}>{v}</button>
                 );
@@ -1445,17 +1453,17 @@ function PracticePanel({ onBpmChange, onActivate, running, status, onStatus,
         <span style={etiqueta()}>PRÁCTICA</span>
         <span style={{ display:"flex", alignItems:"center", gap:SP.md }}>
           {status?.progOn && (
-            <span style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.body, fontWeight:700, color:"#ffd04a" }}>
+            <span style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.body, fontWeight:700, color:"#ffd04a" }}>
               ▲ {fmtMMSS(status.progLeft)}
             </span>
           )}
           {seq.onA && (
-            <span style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, color:"#ff6b4a" }}>
+            <span style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, color:"#ff6b4a" }}>
               {sequenceLabel(seq.stepsA)}
             </span>
           )}
           {seq.onB && (
-            <span style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, color:"#4ad9ff" }}>
+            <span style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, color:"#4ad9ff" }}>
               {sequenceLabel(seq.stepsB)}
             </span>
           )}
@@ -1470,7 +1478,7 @@ function PracticePanel({ onBpmChange, onActivate, running, status, onStatus,
               <button key={k} onClick={() => setTab(k)} style={{
                 flex:1, background: on ? "#ffd04a1a" : "none",
                 border:`1px solid ${on ? "#ffd04a" : "transparent"}`,
-                borderRadius:RAD.sm, color: on ? "#ffd04a" : "#444",
+                borderRadius:RAD.sm, color: on ? "#ffd04a" : TX.muted,
                 fontFamily:"monospace", fontSize:FS.micro, fontWeight: on ? 600 : 400,
                 padding:"7px 10px", cursor:"pointer", letterSpacing:0.5,
               }}>{lbl}</button>
@@ -1507,7 +1515,7 @@ function BeatLights({ metA, metB, runningA, runningB, measuresA, measuresB, enab
     display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:SP.sm,
   });
   const numStyle = (on, color, visible) => ({
-    fontFamily:"'JetBrains Mono',monospace", fontWeight:800, lineHeight:1,
+    fontFamily:"'JetBrains Mono Variable',monospace", fontWeight:800, lineHeight:1,
     fontSize:"min(20vw, 200px)",
     color: on ? "#15171c" : color,
     opacity: visible ? (on ? 0.92 : 0.22) : 0,
@@ -1543,7 +1551,7 @@ function FlashToggle({ on, onToggle }) {
       width:40, height:40, borderRadius:RAD.lg,
       background: on ? "#ffd04a1a" : "#1e2028",
       border:`1px solid ${on ? "#ffd04a" : "#3a3d47"}`,
-      color: on ? "#ffd04a" : "#555",
+      color: on ? "#ffd04a" : TX.muted,
       cursor:"pointer", transition:"all 0.15s",
       boxShadow: on ? "0 0 12px #ffd04a44" : "none",
     }}>
@@ -1561,7 +1569,7 @@ function CircleFullscreenToggle({ on, onToggle }) {
       width:40, height:40, borderRadius:RAD.lg,
       background: on ? "#eeeeee1a" : "#1e2028",
       border:`1px solid ${on ? "#eee" : "#3a3d47"}`,
-      color: on ? "#eee" : "#555",
+      color: on ? "#eee" : TX.muted,
       cursor:"pointer", transition:"all 0.15s",
     }}>
       <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -1618,7 +1626,7 @@ function SyncControls({ metA, metB, onChangeA, onChangeB }) {
         ].map(({ label, accent, met, onChange }) => (
           <div key={label} style={{ flex:1, minWidth:200 }}>
             <div style={{ display:"flex", alignItems:"center", gap:SP.sm }}>
-              <button onClick={() => onChange({ muted: !met.muted })} style={{ background:"none", border:"none", cursor:"pointer", color: met.muted ? "#333" : accent, padding:2 }}>
+              <button onClick={() => onChange({ muted: !met.muted })} style={{ background:"none", border:"none", cursor:"pointer", color: met.muted ? TX.muted : accent, padding:2 }}>
                 {met.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
               </button>
               <input type="range" min={0} max={1} step={0.01} value={met.volume}
@@ -1673,7 +1681,7 @@ function PolyMetriaPanel({ bpm, beatsA, beatsB, onBpm, onBeatsA, onBeatsB, onTap
         <div style={{ ...etiqueta(), marginBottom:SP.sm }}>BPM</div>
         <div style={{ display:"flex", alignItems:"center", gap:SP.lg }}>
           <div style={{
-            fontFamily:"'JetBrains Mono',monospace", fontSize:FS.hero, fontWeight:700, lineHeight:1, minWidth:96,
+            fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.hero, fontWeight:700, lineHeight:1, minWidth:96,
             color: bpmFlash ? "#ffd04a" : "#4aff9a",
             textShadow: bpmFlash ? "0 0 18px #ffd04a" : "none",
             transition: bpmFlash ? "none" : "color 0.45s, text-shadow 0.45s",
@@ -1685,7 +1693,7 @@ function PolyMetriaPanel({ bpm, beatsA, beatsB, onBpm, onBeatsA, onBeatsB, onTap
                 <button key={d} onClick={() => onBpm(Math.min(600, Math.max(1, bpm + d)))} style={{ background:"#252830", border:"1px solid #4aff9a33", borderRadius:RAD.sm, color:"#4aff9a", fontFamily:"monospace", fontSize:FS.small, padding:"4px 9px", cursor:"pointer" }}>{d > 0 ? `+${d}` : d}</button>
               ))}
             </div>
-            <button onClick={onTap} style={{ background:"#4aff9a14", border:"1px solid #4aff9a44", borderRadius:RAD.md, color:"#4aff9a", fontFamily:"'JetBrains Mono',monospace", fontSize:FS.small, fontWeight:600, padding:"8px", cursor:"pointer", letterSpacing:1, marginTop:4 }}>TAP TEMPO</button>
+            <button onClick={onTap} style={{ background:"#4aff9a14", border:"1px solid #4aff9a44", borderRadius:RAD.md, color:"#4aff9a", fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.small, fontWeight:600, padding:"8px", cursor:"pointer", letterSpacing:1, marginTop:4 }}>TAP TEMPO</button>
           </div>
         </div>
       </div>
@@ -1718,11 +1726,11 @@ function PolyMetriaPanel({ bpm, beatsA, beatsB, onBpm, onBeatsA, onBeatsB, onTap
       <div style={{ background:"#15171c", borderRadius:RAD.md, padding:"14px 18px", border:"1px solid #252830", display:"flex", gap:SP.xxl, flexWrap:"wrap" }}>
         <div>
           <div style={etiqueta()}>RELACIÓN</div>
-          <div style={{ color:"#eee", fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{beatsA}:{beatsB}</div>
+          <div style={{ color:"#eee", fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{beatsA}:{beatsB}</div>
         </div>
         <div>
           <div style={etiqueta()}>MCM</div>
-          <div style={{ color:"#4aff9a", fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{lcmAB}</div>
+          <div style={{ color:"#4aff9a", fontFamily:"'JetBrains Mono Variable',monospace", fontSize:FS.lead, fontWeight:700, marginTop:3 }}>{lcmAB}</div>
         </div>
         <div style={{ flex:1 }}>
           <div style={{ ...etiqueta(), marginBottom:SP.sm }}>COINCIDENCIA</div>
@@ -1746,6 +1754,13 @@ const DEFAULT_B = { bpm:90,  baseBpm:90,  timeSig:"4/4", volume:0.7, muted:false
 // (bpm, sounds, mode params), never live playback state (beat/subTick/running)
 const savedSettings = loadSettings();
 
+// El compás de una voz cuando no manda la secuencia.
+const compasDelModo = (voz, { mode = "metrica", relBase = 4, relDeriv = 4, polyBeatsA = 4, polyBeatsB = 4 }) => {
+  if (mode === "libre") return "1/4";
+  const [a, b] = mode === "polimetria" ? [polyBeatsA, polyBeatsB] : [relBase, relDeriv];
+  return `${voz === "A" ? a : b}/4`;
+};
+
 // ─── main ─────────────────────────────────────────────────────────────────────
 export default function DualMetronome() {
   // mode — polimetría is the primary / default mode
@@ -1758,7 +1773,6 @@ export default function DualMetronome() {
   const [relBpmBase, setRelBpmBase] = useState(savedSettings.relBpmBase ?? 90);
   const relBaseRef  = useRef(savedSettings.relBase ?? 4);
   const relDerivRef = useRef(savedSettings.relDeriv ?? 4);
-  const relMultRef = useRef(1);
 
   // polimetría (tercer modo) params
   const [polyBpm,    setPolyBpm]    = useState(savedSettings.polyBpm ?? 90);
@@ -1767,7 +1781,6 @@ export default function DualMetronome() {
   const polyBpmRef    = useRef(savedSettings.polyBpm ?? 90);
   const polyBeatsARef = useRef(savedSettings.polyBeatsA ?? 4);
   const polyBeatsBRef = useRef(savedSettings.polyBeatsB ?? 4);
-  const polyMultRef = useRef(1);
 
   // shared audio state
   const [runningA, setRunningA] = useState(false);
@@ -1777,8 +1790,8 @@ export default function DualMetronome() {
   // (relBase=4, relDeriv=5, relBpmBase=90) so the visualizer's ring counts
   // and MCM match the "5:4" label from the very first render — unless a
   // saved session overrides bpm/timeSig/sounds/subdivision/volume/muted
-  const [metA, setMetA] = useState(() => ({ ...DEFAULT_A, bpm:90, baseBpm:90, timeSig:"4/4", ...savedSettings.metA }));
-  const [metB, setMetB] = useState(() => ({ ...DEFAULT_B, bpm:90, baseBpm:90, timeSig:"4/4", ...savedSettings.metB }));
+  const [metA, setMetA] = useState(() => ({ ...DEFAULT_A, bpm:90, baseBpm:90, ...savedSettings.metA, timeSig: compasDelModo("A", savedSettings) }));
+  const [metB, setMetB] = useState(() => ({ ...DEFAULT_B, bpm:90, baseBpm:90, ...savedSettings.metB, timeSig: compasDelModo("B", savedSettings) }));
   const [measuresA, setMeasuresA] = useState(0);
   const [measuresB, setMeasuresB] = useState(0);
   const [flashOn, setFlashOn] = useState(false);
@@ -1806,6 +1819,10 @@ export default function DualMetronome() {
   const [seqStepsB, setSeqStepsB] = useState(() => normalizeSequence(savedSettings.seqStepsB ?? DEFAULT_SEQUENCE));
   const [seqOnA, setSeqOnA] = useState(false);
   const [seqOnB, setSeqOnB] = useState(false);
+  // Los acentos propios de cada voz: la secuencia escribe los suyos encima
+  // mientras suena, y al apagarla hay que devolver estos.
+  const [propiosA, setPropiosA] = useState(null);
+  const [propiosB, setPropiosB] = useState(null);
   // secuencias guardadas con nombre
   const [seqPresets, setSeqPresets] = useState(() => normalizePresets(savedSettings.seqPresets));
   const handleSavePreset   = useCallback((n, st) => setSeqPresets((l) => savePreset(l, n, st)), []);
@@ -1884,7 +1901,7 @@ export default function DualMetronome() {
         const info = pulseAt(tickRef.current, seq, bpm);
         const t = nextRef.current;
         const first = info.pulseInMeasure === 0;
-        if (!muted && !info.muted) {
+        if (!muted && !info.muted && t > ctx.currentTime - TARDE) {
           if (first)                       synthClick(ctx, t, strongSound, volume, pan);
           else if (info.accent === "group") synthClick(ctx, t, strongSound, volume * SUB_ACCENT_LEVEL, pan);
           else                             synthClick(ctx, t, weakSound,   volume, pan);
@@ -1933,7 +1950,7 @@ export default function DualMetronome() {
         // normal marca el tiempo, y las subdivisiones quedan por debajo — con
         // las que abren grupo un escalón arriba del resto. Antes el pulso y su
         // subdivisión sonaban idénticos y no se distinguía uno de otro.
-        if (!muted) {
+        if (!muted && t > ctx.currentTime - TARDE) {
           if (isAcc)         synthClick(ctx, t, strongSound, volume, pan);
           else if (isMain)   synthClick(ctx, t, weakSound,   volume, pan);
           else if (isSubAcc) synthClick(ctx, t, weakSound,   volume * SUB_ACCENT_LEVEL, pan);
@@ -2133,18 +2150,40 @@ export default function DualMetronome() {
       if (!schedRef.current) { scheduleBeats(); schedRef.current = setInterval(scheduleBeats, 25); }
     }
   };
-  const toggleDual = () => { if (dualOn) { hardStop(); } else { hardStop(); startDual(); } };
+  // con una sola voz sonando también detiene
+  const toggleDual = () => { if (runARef.current || runBRef.current) hardStop(); else startDual(); };
+
+  // ── pantalla encendida mientras suena ───────────────────────────────────────
+  // En el celular se apagaba en plena práctica. El sistema suelta el permiso al
+  // cambiar de pestaña, así que se vuelve a pedir al regresar.
+  const sonando = runningA || runningB;
+  useEffect(() => {
+    if (!sonando || !navigator.wakeLock) return;
+    let lock = null, vivo = true;
+    const pedir = async () => {
+      if (document.hidden) return;
+      try {
+        const l = await navigator.wakeLock.request("screen");
+        if (vivo) lock = l; else l.release();
+      } catch { /* batería baja o sin permiso: sigue sin esto */ }
+    };
+    pedir();
+    document.addEventListener("visibilitychange", pedir);
+    return () => { vivo = false; document.removeEventListener("visibilitychange", pedir); lock?.release(); };
+  }, [sonando]);
 
   // ── keyboard shortcuts: Space / Enter = INICIAR/DETENER ────────────────────
   const toggleDualRef = useRef(toggleDual);
   useEffect(() => { toggleDualRef.current = toggleDual; });
   useEffect(() => {
     const h = (e) => {
-      if (e.code !== "Space" && e.code !== "Enter" && e.code !== "NumpadEnter") return;
-      const t = e.target.tagName;
-      if (t === "INPUT" || t === "SELECT" || t === "TEXTAREA") return;
+      const el = e.target, t = el.tagName;
+      if (t === "SELECT" || t === "TEXTAREA" || (t === "INPUT" && el.type !== "range")) return;
+      // Enter sobre un botón activa ese botón; Espacio siempre es el transporte
+      const enter = (e.code === "Enter" || e.code === "NumpadEnter") && t !== "BUTTON";
+      if (e.code !== "Space" && !enter) return;
       e.preventDefault();
-      toggleDualRef.current();
+      if (!e.repeat) toggleDualRef.current(); // mantenida no arranca y para sin fin
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -2155,15 +2194,15 @@ export default function DualMetronome() {
   // factor, así que la relación A:B queda intacta.
   const applyPoliTempo = useCallback((bpmBase) => {
     applyTempo(
-      bpmBase * relMultRef.current,
-      derivedBpm(bpmBase, relBaseRef.current, relDerivRef.current, relMultRef.current),
+      bpmBase,
+      derivedBpm(bpmBase, relBaseRef.current, relDerivRef.current),
     );
   }, [applyTempo]);
 
   // Cambia el compás: en ese caso sí hay que rehacer la grilla desde cero.
   const applyPoliParams = useCallback((bpmBase, base, deriv) => {
-    const eff  = bpmBase * relMultRef.current; // ×0.5 / ×1 / ×2
-    const bpmB = derivedBpm(bpmBase, base, deriv, relMultRef.current);
+    const eff  = bpmBase;
+    const bpmB = derivedBpm(bpmBase, base, deriv);
     // subdivision:1 — las FIGURAS de Dual Libre no aplican en este modo
     metARef.current = { ...metARef.current, bpm: eff,  timeSig: `${base}/4`,  subdivision:1 };
     metBRef.current = { ...metBRef.current, bpm: bpmB, timeSig: `${deriv}/4`, subdivision:1 };
@@ -2180,15 +2219,8 @@ export default function DualMetronome() {
   // global tap tempo (top-left button, DUAL SINC mode) — feeds BPM Base
   const tapRefGlobal = useRef([]);
   const handleGlobalTap = useCallback(() => {
-    const now = performance.now();
-    const taps = tapRefGlobal.current;
-    taps.push(now); if (taps.length > 6) taps.shift();
-    if (taps.length >= 2) {
-      const ints = []; for (let i = 1; i < taps.length; i++) ints.push(taps[i] - taps[i-1]);
-      const avg = ints.reduce((a, b) => a + b, 0) / ints.length;
-      const v = Math.round(60000 / avg);
-      if (v >= 1 && v <= 600) handleRelBpmBase(v);
-    }
+    const v = tapTempo(tapRefGlobal.current, performance.now());
+    if (v) handleRelBpmBase(v);
   }, [handleRelBpmBase]);
 
   const handleRelBase = useCallback((v) => {
@@ -2207,7 +2239,7 @@ export default function DualMetronome() {
   // ── polimetría handlers ────────────────────────────────────────────────────
   const applyPolyParams = useCallback((bpm, beatsA, beatsB) => {
     polyBpmRef.current = bpm; polyBeatsARef.current = beatsA; polyBeatsBRef.current = beatsB;
-    const eff = bpm * polyMultRef.current; // ×0.5 / ×1 / ×2
+    const eff = bpm;
     metARef.current = { ...metARef.current, bpm: eff, timeSig: `${beatsA}/4`, subdivision:1 };
     metBRef.current = { ...metBRef.current, bpm: eff, timeSig: `${beatsB}/4`, subdivision:1 };
     setMetA((p) => ({ ...p, bpm: eff, timeSig: `${beatsA}/4`, subdivision:1 }));
@@ -2219,8 +2251,7 @@ export default function DualMetronome() {
   // se escalan por el mismo factor y el ciclo de coincidencia no se altera.
   const handlePolyBpm = useCallback((v) => {
     setPolyBpm(v); polyBpmRef.current = v;
-    const eff = v * polyMultRef.current;
-    applyTempo(eff, eff);
+    applyTempo(v, v);
   }, [applyTempo]);
 
   const handlePolyBeatsA = useCallback((v) => {
@@ -2274,8 +2305,22 @@ export default function DualMetronome() {
   }, [restartNow, rescaleGrid]);
 
   // ── mode switch ────────────────────────────────────────────────────────────
+  // Devuelve a la voz su compás y sus acentos al apagar la secuencia.
+  const soltarSecuencia = useCallback((voz) => {
+    const [ref, setMet, propios] = voz === "A" ? [metARef, setMetA, propiosA] : [metBRef, setMetB, propiosB];
+    const suyo = {
+      timeSig: compasDelModo(voz, { mode: modeRef.current, relBase: relBaseRef.current, relDeriv: relDerivRef.current,
+                                    polyBeatsA: polyBeatsARef.current, polyBeatsB: polyBeatsBRef.current }),
+      accentGroups: propios,
+    };
+    ref.current = { ...ref.current, ...suyo };
+    setMet((p) => ({ ...p, ...suyo }));
+  }, [propiosA, propiosB]);
+
   const handleModeChange = useCallback((newMode) => {
     hardStop();
+    if (seqRefA.current) soltarSecuencia("A");
+    if (seqRefB.current) soltarSecuencia("B");
     // El compás de A tiene un solo autor a la vez. Mientras la secuencia está
     // encendida manda ella; al cambiar de modo, manda el modo, así que la
     // secuencia se apaga en vez de quedar los dos escribiendo el mismo dato.
@@ -2305,7 +2350,7 @@ export default function DualMetronome() {
       setMetB((p) => ({ ...p, timeSig: "1/4" }));
     }
    
-  }, [hardStop, relBpmBase]);
+  }, [hardStop, relBpmBase, soltarSecuencia]);
 
   // ── progressive practice bpm handler ──────────────────────────────────────
   // Cada incremento pasa por el camino continuo, en los tres modos: nunca se
@@ -2317,10 +2362,13 @@ export default function DualMetronome() {
       applyPoliTempo(bpm);
     } else if (modeRef.current === "polimetria") {
       setPolyBpm(bpm); polyBpmRef.current = bpm;
-      const eff = bpm * polyMultRef.current;
-      applyTempo(eff, eff);
-    } else {
       applyTempo(bpm, bpm);
+    } else {
+      // A va al tempo pedido y B la acompaña en la misma proporción. Si la más
+      // rápida pasaría de 600, se frenan las dos: la relación no se rompe.
+      const a = metARef.current.bpm, b = metBRef.current.bpm;
+      const k = Math.min(bpm / a, 600 / Math.max(a, b));
+      applyTempo(a * k, b * k);
     }
     // Sin señal, el cambio es tan suave que no se distingue de haberse apurado
     // uno mismo. El destello dice "fue el metrónomo".
@@ -2332,15 +2380,8 @@ export default function DualMetronome() {
   // ── polimetría tap tempo ───────────────────────────────────────────────────
   const tapRefPoly = useRef([]);
   const handlePolyTap = useCallback(() => {
-    const now = performance.now();
-    const taps = tapRefPoly.current;
-    taps.push(now); if (taps.length > 6) taps.shift();
-    if (taps.length >= 2) {
-      const ints = []; for (let i = 1; i < taps.length; i++) ints.push(taps[i] - taps[i-1]);
-      const avg = ints.reduce((a, b) => a + b, 0) / ints.length;
-      const v = Math.round(60000 / avg);
-      if (v >= 1 && v <= 600) handlePolyBpm(v);
-    }
+    const v = tapTempo(tapRefPoly.current, performance.now());
+    if (v) handlePolyBpm(v);
   }, [handlePolyBpm]);
 
   const handlePracticeActivate = useCallback(() => {
@@ -2352,33 +2393,37 @@ export default function DualMetronome() {
   // compás no sirve para practicar.
   const handleSeqToggleA = useCallback(() => {
     const next = !seqRefA.current;
+    if (next) setPropiosA(metARef.current.accentGroups);
+    else soltarSecuencia("A");
     seqRefA.current = next ? seqStepsRefA.current : null;
     setSeqOnA(next);
     setSeqPosA(null); seqPosRefA.current = null;
     if (next && (!runARef.current || !runBRef.current)) startDual();
     else restartNow();
-  }, [startDual, restartNow]);
+  }, [startDual, restartNow, soltarSecuencia]);
 
   const handleSeqToggleB = useCallback(() => {
     const next = !seqRefB.current;
+    if (next) setPropiosB(metBRef.current.accentGroups);
+    else soltarSecuencia("B");
     seqRefB.current = next ? seqStepsRefB.current : null;
     setSeqOnB(next);
     setSeqPosB(null); seqPosRefB.current = null;
     if (next && (!runARef.current || !runBRef.current)) startDual();
     else restartNow();
-  }, [startDual, restartNow]);
+  }, [startDual, restartNow, soltarSecuencia]);
 
   // ── persist settings ────────────────────────────────────────────────────────
   // only stable config, never live playback state — so this can't fire on
   // every beat tick, only when the user actually changes a setting
   const settingsSnapshot = useMemo(() => ({
     mode, relBase, relDeriv, relBpmBase, polyBpm, polyBeatsA, polyBeatsB, seqStepsA, seqStepsB, seqPresets,
-    metA: { bpm:metA.bpm, baseBpm:metA.baseBpm, timeSig:metA.timeSig, subdivision:metA.subdivision, strongSound:metA.strongSound, weakSound:metA.weakSound, volume:metA.volume, muted:metA.muted, accentGroups:metA.accentGroups, subAccents:metA.subAccents },
-    metB: { bpm:metB.bpm, baseBpm:metB.baseBpm, timeSig:metB.timeSig, subdivision:metB.subdivision, strongSound:metB.strongSound, weakSound:metB.weakSound, volume:metB.volume, muted:metB.muted, accentGroups:metB.accentGroups, subAccents:metB.subAccents },
+    metA: { bpm:metA.bpm, baseBpm:metA.baseBpm, timeSig:metA.timeSig, subdivision:metA.subdivision, strongSound:metA.strongSound, weakSound:metA.weakSound, volume:metA.volume, muted:metA.muted, accentGroups: seqOnA ? propiosA : metA.accentGroups, subAccents:metA.subAccents },
+    metB: { bpm:metB.bpm, baseBpm:metB.baseBpm, timeSig:metB.timeSig, subdivision:metB.subdivision, strongSound:metB.strongSound, weakSound:metB.weakSound, volume:metB.volume, muted:metB.muted, accentGroups: seqOnB ? propiosB : metB.accentGroups, subAccents:metB.subAccents },
    
   }), [mode, relBase, relDeriv, relBpmBase, polyBpm, polyBeatsA, polyBeatsB, seqStepsA, seqStepsB, seqPresets,
     metA.bpm, metA.baseBpm, metA.timeSig, metA.subdivision, metA.strongSound, metA.weakSound, metA.volume, metA.muted, metA.accentGroups, metA.subAccents,
-    metB.bpm, metB.baseBpm, metB.timeSig, metB.subdivision, metB.strongSound, metB.weakSound, metB.volume, metB.muted, metB.accentGroups, metB.subAccents]);
+    metB.bpm, metB.baseBpm, metB.timeSig, metB.subdivision, metB.strongSound, metB.weakSound, metB.volume, metB.muted, metB.accentGroups, metB.subAccents, seqOnA, seqOnB, propiosA, propiosB]);
   useEffect(() => {
     saveSettings(settingsSnapshot); // best-effort — private mode or quota just skips
   }, [settingsSnapshot]);
@@ -2459,7 +2504,7 @@ export default function DualMetronome() {
   const performanceMode = lightsMode || circleFsMode;
 
   return (
-    <div style={{ minHeight:"100vh", background:"#15171c", color:"#ddd", fontFamily:"system-ui,sans-serif", padding: performanceMode ? 0 : `${SP.xl}px ${SP.lg}px ${TRANSPORTE + SP.xl}px`, boxSizing:"border-box" }}>
+    <div style={{ minHeight:"100vh", overflowX:"clip", background:"#15171c", color:"#ddd", fontFamily:"system-ui,sans-serif", padding: performanceMode ? 0 : `${SP.xl}px ${SP.lg}px ${TRANSPORTE + SP.xl}px`, boxSizing:"border-box" }} className="pagina">
       <BeatLights metA={metA} metB={metB} runningA={runningA} runningB={runningB} measuresA={measuresA} measuresB={measuresB} enabled={lightsMode} />
       {audioError && (
         <div style={{
@@ -2479,8 +2524,7 @@ export default function DualMetronome() {
               <CircularVisualizer ctxRef={ctxRef} pulsosA={pulsosA} pulsosB={pulsosB} metA={metA} metB={metB} runningA={runningA} runningB={runningB}
                 centerLabel={centerLabel ?? `${metA.subdivision}:${metB.subdivision}`} showSubtitle={false} showMcm={false}
                 totalAOverride={seqOnA ? undefined : metA.subdivision} totalBOverride={seqOnB ? undefined : metB.subdivision}
-                beatAOverride={seqOnA ? undefined : metA.subTick} beatBOverride={seqOnB ? undefined : metB.subTick}
-                durAOverride={60 / metA.bpm} durBOverride={60 / metB.bpm} vizStyle={vizStyle} fullscreen
+                vizStyle={vizStyle} fullscreen
                 showCycleRing cycleTargetA={libreCycleTargetA} cycleTargetB={libreCycleTargetB}
                 cyclePulseA={pulseCountA} cyclePulseB={pulseCountB} />
             ) : (
@@ -2528,12 +2572,13 @@ export default function DualMetronome() {
           <path d="M2.6 12.4v1.8h10.8v-1.8" />
         </svg>
       </button>
-      <DualSwitch on={dualOn} onToggle={toggleDual} />
-      {!performanceMode && (
-      <>
+      <DualSwitch on={runningA || runningB} onToggle={toggleDual} />
+      {/* Se ocultan, no se desmontan: desmontarlos mataba la práctica en curso.
+          El dibujo de acá sí se quita, para no animar dos a la vez. */}
+      <div style={{ display: performanceMode ? "none" : "block" }}>
       {/* header */}
       <div style={{ textAlign:"center", marginBottom:18 }}>
-        <h1 style={{ fontFamily:"'JetBrains Mono',monospace", fontSize:FS.lead, fontWeight:700, color:"#eee", margin:0, letterSpacing:4 }}>
+        <h1 style={{ fontFamily:"'JetBrains Mono Variable',monospace", fontSize:"clamp(14px, 4vw, 22px)", lineHeight:"30px", fontWeight:700, color:"#eee", margin:0, letterSpacing:"0.18em" }}>
           DUAL <span style={{ color:"#ff6b4a" }}>PUL</span><span style={{ color:"#4ad9ff" }}>SE</span>
         </h1>
       </div>
@@ -2545,12 +2590,12 @@ export default function DualMetronome() {
 
       {/* ── DUAL SINC (polirritmia) ── */}
       {isMetrica && (
-        <>
-          <div style={{ display:"flex", justifyContent:"center", maxWidth:ANCHO, margin:`0 auto ${SP.xl}px` }}>
-            <CircularVisualizer ctxRef={ctxRef} pulsosA={pulsosA} pulsosB={pulsosB} metA={metA} metB={metB} runningA={runningA} runningB={runningB} centerLabel={centerLabel} showSubtitle={false} showMcm={false} vizStyle={vizStyle} />
+        <div className="modo">
+          <div className="dibujo" style={{ display:"flex", justifyContent:"center", maxWidth:ANCHO, margin:`0 auto ${SP.xl}px` }}>
+            {!performanceMode && <CircularVisualizer ctxRef={ctxRef} pulsosA={pulsosA} pulsosB={pulsosB} metA={metA} metB={metB} runningA={runningA} runningB={runningB} centerLabel={centerLabel} showSubtitle={false} showMcm={false} vizStyle={vizStyle} />}
           </div>
           <div style={{ maxWidth:ANCHO, margin:"0 auto 20px" }}>
-            <PracticePanel onBpmChange={handlePracticeBpm} onActivate={handlePracticeActivate} running={runningA && runningB} status={practiceStatus} onStatus={updatePracticeStatus}
+            <PracticePanel onBpmChange={handlePracticeBpm} onActivate={handlePracticeActivate} running={runningA || runningB} status={practiceStatus} onStatus={updatePracticeStatus}
               seq={seqProps} presets={seqPresets} onSavePreset={handleSavePreset} onDeletePreset={handleDeletePreset} />
           </div>
           <div style={{ marginBottom:20 }}>
@@ -2565,19 +2610,19 @@ export default function DualMetronome() {
           <div style={{ marginBottom:90 }}>
             <SyncControls metA={metA} metB={metB} onChangeA={changeMetA} onChangeB={changeMetB} />
           </div>
-        </>
+        </div>
       )}
 
       {/* ── POLIMETRÍA (tercer modo) ── */}
       {isPolimetria && (
-        <>
-          <div style={{ display:"flex", justifyContent:"center", maxWidth:ANCHO, margin:`0 auto ${SP.xl}px` }}>
-            <CircularVisualizer ctxRef={ctxRef} pulsosA={pulsosA} pulsosB={pulsosB} metA={metA} metB={metB} runningA={runningA} runningB={runningB} centerLabel={centerLabel} showSubtitle={false} showMcm={false} vizStyle={vizStyle}
+        <div className="modo">
+          <div className="dibujo" style={{ display:"flex", justifyContent:"center", maxWidth:ANCHO, margin:`0 auto ${SP.xl}px` }}>
+            {!performanceMode && <CircularVisualizer ctxRef={ctxRef} pulsosA={pulsosA} pulsosB={pulsosB} metA={metA} metB={metB} runningA={runningA} runningB={runningB} centerLabel={centerLabel} showSubtitle={false} showMcm={false} vizStyle={vizStyle}
               showCycleRing cycleTargetA={polyTarget} cycleTargetB={polyTarget}
-              cyclePulseA={pulseCountA} cyclePulseB={pulseCountA} />
+              cyclePulseA={pulseCountA} cyclePulseB={pulseCountA} />}
           </div>
           <div style={{ maxWidth:ANCHO, margin:"0 auto 20px" }}>
-            <PracticePanel onBpmChange={handlePracticeBpm} onActivate={handlePracticeActivate} running={runningA && runningB} status={practiceStatus} onStatus={updatePracticeStatus}
+            <PracticePanel onBpmChange={handlePracticeBpm} onActivate={handlePracticeActivate} running={runningA || runningB} status={practiceStatus} onStatus={updatePracticeStatus}
               seq={seqProps} presets={seqPresets} onSavePreset={handleSavePreset} onDeletePreset={handleDeletePreset} />
           </div>
           <div style={{ marginBottom:20 }}>
@@ -2593,23 +2638,22 @@ export default function DualMetronome() {
           <div style={{ marginBottom:90 }}>
             <SyncControls metA={metA} metB={metB} onChangeA={changeMetA} onChangeB={changeMetB} />
           </div>
-        </>
+        </div>
       )}
 
       {/* ── DUAL LIBRE ── */}
       {mode === "libre" && (
-        <>
-          <div style={{ display:"flex", justifyContent:"center", maxWidth:ANCHO, margin:`0 auto ${SP.xl}px` }}>
-            <CircularVisualizer ctxRef={ctxRef} pulsosA={pulsosA} pulsosB={pulsosB} metA={metA} metB={metB} runningA={runningA} runningB={runningB}
+        <div className="modo">
+          <div className="dibujo" style={{ display:"flex", justifyContent:"center", maxWidth:ANCHO, margin:`0 auto ${SP.xl}px` }}>
+            {!performanceMode && <CircularVisualizer ctxRef={ctxRef} pulsosA={pulsosA} pulsosB={pulsosB} metA={metA} metB={metB} runningA={runningA} runningB={runningB}
               centerLabel={centerLabel ?? `${metA.subdivision}:${metB.subdivision}`} showSubtitle={false} showMcm={false}
               totalAOverride={seqOnA ? undefined : metA.subdivision} totalBOverride={seqOnB ? undefined : metB.subdivision}
-              beatAOverride={seqOnA ? undefined : metA.subTick} beatBOverride={seqOnB ? undefined : metB.subTick}
-              durAOverride={60 / metA.bpm} durBOverride={60 / metB.bpm} vizStyle={vizStyle}
+              vizStyle={vizStyle}
               showCycleRing cycleTargetA={libreCycleTargetA} cycleTargetB={libreCycleTargetB}
-              cyclePulseA={pulseCountA} cyclePulseB={pulseCountB} />
+              cyclePulseA={pulseCountA} cyclePulseB={pulseCountB} />}
           </div>
           <div style={{ maxWidth:ANCHO, margin:"0 auto 20px" }}>
-            <PracticePanel onBpmChange={handlePracticeBpm} onActivate={handlePracticeActivate} running={runningA && runningB} status={practiceStatus} onStatus={updatePracticeStatus}
+            <PracticePanel onBpmChange={handlePracticeBpm} onActivate={handlePracticeActivate} running={runningA || runningB} status={practiceStatus} onStatus={updatePracticeStatus}
               seq={seqProps} presets={seqPresets} onSavePreset={handleSavePreset} onDeletePreset={handleDeletePreset} />
           </div>
           <div style={{ display:"flex", gap:SP.xl, flexWrap:"wrap", justifyContent:"center", maxWidth:ANCHO, margin:"0 auto 20px" }}>
@@ -2619,10 +2663,9 @@ export default function DualMetronome() {
           <div style={{ maxWidth:ANCHO, margin:"0 auto" }}>
             <PhaseSyncInfo bpmA={metA.bpm} bpmB={metB.bpm} pulseCountA={pulseCountA} running={dualOn} />
           </div>
-        </>
+        </div>
       )}
-      </>
-      )}
+      </div>
     </div>
   );
 }

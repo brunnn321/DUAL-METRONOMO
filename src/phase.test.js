@@ -2,10 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   gcd, lcm, polyCycleTarget, libreCycleTargets,
   cycleIndex, cycleRemaining, isSyncPulse, derivedBpm, reduceRatio, perceptualBand,
-  euclideanRhythm, accentSet, groupsFromIndices,
+  accentSet, groupsFromIndices, tapTempo, siguientePaso,
 } from "./phase.js";
-
-const asDots = (pattern) => pattern.map((b) => (b ? "x" : ".")).join("");
 
 describe("gcd / lcm", () => {
   it("computes gcd", () => {
@@ -138,41 +136,6 @@ describe("perceptualBand", () => {
 // Bjorklund's algorithm — verified against the traditional world rhythms
 // tabulated in Toussaint, "The Euclidean Algorithm Generates Traditional
 // Musical Rhythms" (2005).
-describe("euclideanRhythm", () => {
-  it("matches the Cuban tresillo E(3,8)", () => {
-    expect(asDots(euclideanRhythm(3, 8))).toBe("x..x..x.");
-  });
-  it("matches the cinquillo E(5,8)", () => {
-    expect(asDots(euclideanRhythm(5, 8))).toBe("x.xx.xx.");
-  });
-  it("matches the simple hemiola-like E(2,5)", () => {
-    expect(asDots(euclideanRhythm(2, 5))).toBe("x.x..");
-  });
-  it("matches the bossa nova clave E(5,16)", () => {
-    expect(asDots(euclideanRhythm(5, 16))).toBe("x..x..x..x..x...");
-  });
-  it("matches the aksak E(4,9)", () => {
-    expect(asDots(euclideanRhythm(4, 9))).toBe("x.x.x.x..");
-  });
-  it("always starts on an onset (rotated to slot 0)", () => {
-    for (let n = 2; n <= 20; n++) for (let k = 1; k < n; k++) {
-      expect(euclideanRhythm(k, n)[0]).toBe(true);
-    }
-  });
-  it("always places exactly k onsets in n slots", () => {
-    for (let n = 2; n <= 20; n++) for (let k = 1; k < n; k++) {
-      const hits = euclideanRhythm(k, n).filter(Boolean).length;
-      expect(hits).toBe(k);
-    }
-  });
-  it("handles degenerate input without crashing", () => {
-    expect(euclideanRhythm(0, 8).every((b) => b === false)).toBe(true);
-    expect(euclideanRhythm(8, 8).every((b) => b === true)).toBe(true);
-    expect(euclideanRhythm(3, 0)).toEqual([]);
-    expect(euclideanRhythm(-1, 8).every((b) => b === false)).toBe(true);
-  });
-});
-
 describe("accentSet", () => {
   it("accents every group start in a 3+3+2 songo/Balkan 8", () => {
     expect(accentSet([3, 3, 2])).toEqual(new Set([0, 3, 6]));
@@ -326,5 +289,35 @@ describe("isSyncPulse", () => {
     const { targetA } = libreCycleTargets(90, 91);
     expect(isSyncPulse(90, targetA)).toBe(false);
     expect(isSyncPulse(91, targetA)).toBe(true);
+  });
+});
+
+describe("tapTempo", () => {
+  it("una pausa larga no baja el tempo", () => {
+    const taps = [];
+    let v; for (let i = 0; i < 5; i++) v = tapTempo(taps, i * 500);
+    expect(v).toBe(120);
+    expect(tapTempo(taps, 9000)).toBe(null);
+    expect(tapTempo(taps, 9500)).toBe(120);
+  });
+});
+
+describe("siguientePaso", () => {
+  const cfg = { bpmStart: 60, bpmMax: 70, increment: 5 };
+  it("el máximo se practica antes de reiniciar", () => {
+    const visto = [60];
+    for (let i = 0; i < 4; i++) visto.push(siguientePaso(visto.at(-1), { ...cfg, onMax: "restart" }).bpm);
+    expect(visto).toEqual([60, 65, 70, 60, 65]);
+  });
+  it("detener termina recién después del paso en el máximo", () => {
+    expect(siguientePaso(65, { ...cfg, onMax: "stop" })).toEqual({ bpm: 70, fin: false });
+    expect(siguientePaso(70, { ...cfg, onMax: "stop" }).fin).toBe(true);
+    expect(siguientePaso(70, { ...cfg, onMax: "hold" })).toEqual({ bpm: 70, fin: false });
+  });
+});
+
+describe("libreCycleTargets con decimales", () => {
+  it("no redondea 48,75", () => {
+    expect(libreCycleTargets(65, 48.75)).toMatchObject({ targetA: 4, targetB: 3 });
   });
 });

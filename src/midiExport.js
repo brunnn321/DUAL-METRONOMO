@@ -25,6 +25,7 @@ export const NOTE_B     = 48;    // C3 — una octava arriba de A
 export const VEL_ACCENT = 90;
 export const VEL_SUB    = 70;
 export const VEL_NORMAL = 50;
+export const VEL_PARTE  = 35;    // partes de adentro de un pulso de la secuencia
 
 export const gcd = (a, b) => (b === 0 ? Math.abs(a) : gcd(b, a % b));
 export const lcm = (a, b) => Math.abs(a * b) / gcd(a, b);
@@ -57,7 +58,9 @@ function vlq(n) {
   while (n > 0) { b.unshift((n & 0x7f) | 0x80); n = Math.floor(n / 128); }
   return b;
 }
-const ascii = (s) => [...s].map((c) => c.charCodeAt(0) & 0x7f);
+// Un SMF solo garantiza ASCII: × y · se traducen, si no llegan al DAW como W y 7.
+const ascii = (s) => [...s.replace(/×/g, 'x').replace(/·/g, '-')].map((c) => c.charCodeAt(0) & 0x7f);
+const cent = (v) => Math.round(v * 100) / 100; // BPM con hasta dos decimales
 function chunk(id, data) {
   const len = data.length;
   return [...ascii(id), (len >>> 24) & 255, (len >>> 16) & 255, (len >>> 8) & 255, len & 255, ...data];
@@ -207,6 +210,7 @@ function recorrerSecuencia(steps, bpm, ppq, cycles) {
         for (let p = 0; p < s.num; p++) {
           if (!s.muted) {
             events.push({ tick, vel: p === 0 ? VEL_ACCENT : accents.has(p) ? VEL_SUB : VEL_NORMAL });
+            for (let k = 1; k < s.sub; k++) events.push({ tick: tick + (k * stepTicks) / s.sub, vel: VEL_PARTE });
           }
           tick += stepTicks;
         }
@@ -214,6 +218,23 @@ function recorrerSecuencia(steps, bpm, ppq, cycles) {
     }
   }
   return { events, timeSigs, totalTicks: Math.round(tick) };
+}
+
+// La voz que suena sin secuencia mientras la otra la tiene encendida: su patrón
+// de siempre, con el paso medido en negras del tempo del archivo.
+const MAX_NOTAS = 20000;
+function vozFija(lado, state, bpmArchivo) {
+  const met = (lado === 'A' ? state.metA : state.metB) || {};
+  const [a, b] = state.mode === 'metrica' ? [state.relBase, state.relDeriv] : [state.polyBeatsA, state.polyBeatsB];
+  const base = { lado, note: lado === 'A' ? NOTE_A : NOTE_B, channel: lado === 'A' ? 0 : 1 };
+  if (state.mode === 'metrica' || state.mode === 'polimetria') {
+    const len = lado === 'A' ? a : b;
+    return { ...base, bpm: cent(met.bpm), len, groups: met.accentGroups,
+      paso: state.mode === 'metrica' && lado === 'B' ? frac(a, b) : frac(1, 1) };
+  }
+  const len = Math.max(1, met.subdivision || 1);
+  return { ...base, bpm: cent(met.bpm), len, groups: met.subAccents,
+    paso: frac(Math.round(bpmArchivo * 100), Math.round(met.bpm * 100) * len) };
 }
 
 const slugSecuencia = (steps) =>
@@ -226,16 +247,17 @@ const slugSecuencia = (steps) =>
 // en 6/8 el click va en la corchea, al doble de velocidad que en 4/4.
 // Un paso en silencio no escribe notas pero sí ocupa sus compases: así el gap
 // click queda exportado como compases vacíos, que es lo que hay que estudiar.
-function specSecuencia({ seqOnA, seqStepsA, seqBpmA, seqOnB, seqStepsB, seqBpmB, metA = {}, metB = {} }) {
+function specSecuencia(state) {
+  const { seqOnA, seqStepsA, seqBpmA, seqOnB, seqStepsB, seqBpmB, metA = {}, metB = {} } = state;
   const voces = [];
   if (seqOnA && seqStepsA) voces.push({
     lado: 'A', steps: normalizeSequence(seqStepsA),
-    bpm: Math.max(1, Math.round(seqBpmA || metA.bpm || 120)),
+    bpm: Math.max(1, cent(seqBpmA || metA.bpm || 120)),
     note: NOTE_A, channel: 0,
   });
   if (seqOnB && seqStepsB) voces.push({
     lado: 'B', steps: normalizeSequence(seqStepsB),
-    bpm: Math.max(1, Math.round(seqBpmB || metB.bpm || 120)),
+    bpm: Math.max(1, cent(seqBpmB || metB.bpm || 120)),
     note: NOTE_B, channel: 1,
   });
 
@@ -243,9 +265,11 @@ function specSecuencia({ seqOnA, seqStepsA, seqBpmA, seqOnB, seqStepsB, seqBpmB,
   // reescalando sus ticks por la razón de BPM, así que suena a su velocidad
   // real aunque la regla del DAW marque el tempo de la otra.
   const base = voces[0];
-  const ppq = pickPpq(voces.flatMap((v) => v.steps.map((s) => frac(4, s.den).d)))
-    .ppq;
-  const exact = pickPpq(voces.flatMap((v) => v.steps.map((s) => frac(4, s.den).d))).exact;
+  const fija = state.mode && voces.length === 1 ? vozFija(base.lado === 'A' ? 'B' : 'A', state, base.bpm) : null;
+  const { ppq, exact } = pickPpq([
+    ...voces.flatMap((v) => v.steps.map((s) => frac(4, s.den * s.sub).d)),
+    ...(fija ? [fija.paso.d] : []),
+  ]);
 
   const pistas = [], sigs = [];
   let total = 0;
@@ -263,11 +287,21 @@ function specSecuencia({ seqOnA, seqStepsA, seqBpmA, seqOnB, seqStepsB, seqBpmB,
     // voz. La segunda suena bien igual porque sus notas van en ticks exactos.
     if (v === base) sigs.push(...r.timeSigs);
     pistas.push({
-      name: `${v.lado} - ${sequenceLabel(v.steps)} @ ${v.bpm} BPM (nota ${v.note})`,
+      name: `${v.lado} - ${v.bpm} BPM - ${sequenceLabel(v.steps)} (nota ${v.note})`,
       channel: v.channel, note: v.note,
-      stepTicks: Math.min(...v.steps.map((s) => ((ppq * 4) / s.den) * k)),
+      stepTicks: Math.min(...v.steps.map((s) => ((ppq * 4) / (s.den * s.sub)) * k)),
       events,
     });
+  }
+  if (fija) {
+    const stepTicks = (ppq * fija.paso.n) / fija.paso.d;
+    pistas.push({
+      name: `${fija.lado} - ${fija.bpm} BPM - ${fija.len} pulsos${groupLabel(fija.groups, fija.len)} (nota ${fija.note})`,
+      channel: fija.channel, note: fija.note, stepTicks,
+      count: Math.min(MAX_NOTAS, Math.ceil(total / stepTicks - 1e-6)),
+      accents: accentsFor(fija.groups, fija.len), cycleLen: fija.len,
+    });
+    pistas.sort((x, y) => x.channel - y.channel);
   }
 
   const nombre = voces.map((v) => `${v.lado}-${slugSecuencia(v.steps)}`).join('__').slice(0, 90);
@@ -293,11 +327,11 @@ function specMetrica({ relBase, relDeriv, relBpmBase, metA = {}, metB = {} }) {
     bpm, ppq, timeSigNum: base, totalTicks, exact,
     fileName: `dualpulse-${deriv}-${relBase}-${bpm}bpm.mid`,
     tracks: [
-      { name: `A - ${base} pulsos${groupLabel(metA.accentGroups, base)} (nota ${NOTE_A})`,
+      { name: `A - ${bpm} BPM - ${base} pulsos${groupLabel(metA.accentGroups, base)} (nota ${NOTE_A})`,
         channel: 0, note: NOTE_A,
         stepTicks: ppq, count: base * cycles,
         accents: accentsFor(metA.accentGroups, base), cycleLen: base },
-      { name: `B - ${deriv} pulsos${groupLabel(metB.accentGroups, deriv)} (nota ${NOTE_B})`,
+      { name: `B - ${cent((bpm * deriv) / base)} BPM - ${deriv} pulsos${groupLabel(metB.accentGroups, deriv)} (nota ${NOTE_B})`,
         channel: 1, note: NOTE_B,
         stepTicks: (ppq * stepB.n) / stepB.d, count: deriv * cycles,
         accents: accentsFor(metB.accentGroups, deriv), cycleLen: deriv },
@@ -320,11 +354,11 @@ function specPolimetria({ polyBpm, polyBeatsA, polyBeatsB, metA = {}, metB = {} 
     bpm, ppq, timeSigNum: a, totalTicks: pulses * ppq, exact,
     fileName: `dualpulse-polimetria-${a}-${b}-${bpm}bpm.mid`,
     tracks: [
-      { name: `A - acento cada ${a}${groupLabel(metA.accentGroups, a)} (nota ${NOTE_A})`,
+      { name: `A - ${bpm} BPM - acento cada ${a}${groupLabel(metA.accentGroups, a)} (nota ${NOTE_A})`,
         channel: 0, note: NOTE_A,
         stepTicks: ppq, count: pulses,
         accents: accentsFor(metA.accentGroups, a), cycleLen: a },
-      { name: `B - acento cada ${b}${groupLabel(metB.accentGroups, b)} (nota ${NOTE_B})`,
+      { name: `B - ${bpm} BPM - acento cada ${b}${groupLabel(metB.accentGroups, b)} (nota ${NOTE_B})`,
         channel: 1, note: NOTE_B,
         stepTicks: ppq, count: pulses,
         accents: accentsFor(metB.accentGroups, b), cycleLen: b },
@@ -338,12 +372,12 @@ function specPolimetria({ polyBpm, polyBeatsA, polyBeatsB, metA = {}, metB = {} 
 // los arranques de grupo de la subdivisión (subAccents) — que es lo que hace el
 // scheduler en este modo, donde timeSig está fijo en 1/4.
 function specLibre({ metA, metB }) {
-  const bpmA = Math.max(1, Math.round(metA.bpm));
-  const bpmB = Math.max(1, Math.round(metB.bpm));
+  const bpmA = Math.max(1, cent(metA.bpm));
+  const bpmB = Math.max(1, cent(metB.bpm));
   const subA = Math.max(1, Math.round(metA.subdivision || 1));
   const subB = Math.max(1, Math.round(metB.subdivision || 1));
   const stepA = frac(1, subA);              // negras por tick de A
-  const stepB = frac(bpmA, bpmB * subB);    // negras por tick de B
+  const stepB = frac(Math.round(bpmA * 100), Math.round(bpmB * 100) * subB);    // negras por tick de B
   const { ppq, exact } = pickPpq([stepA.d, stepB.d]);
   const tickA = (ppq * stepA.n) / stepA.d;
   const tickB = (ppq * stepB.n) / stepB.d;
