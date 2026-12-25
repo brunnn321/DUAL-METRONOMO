@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   gcd, lcm, polyCycleTarget, libreCycleTargets,
-  cycleIndex, cycleRemaining, isSyncPulse, derivedBpm, reduceRatio, perceptualBand,
+  cycleIndex, cycleRemaining, derivedBpm, reduceRatio, perceptualBand,
   accentSet, groupsFromIndices, tapTempo, siguientePaso,
 } from "./phase.js";
 
@@ -249,46 +249,11 @@ describe("invariants across the whole supported range", () => {
     }
   });
 
-  it("fires exactly one sync per full cycle, never more", () => {
-    for (const a of BEATS) for (const b of BEATS) {
-      const target = polyCycleTarget(a, b);
-      let hits = 0;
-      for (let pulse = 2; pulse <= target + 1; pulse++) if (isSyncPulse(pulse, target)) hits++;
-      expect(hits).toBe(1);
-    }
-  });
-
   it("degenerate targets never crash or produce NaN", () => {
     for (const target of [0, -1, undefined, null, NaN]) {
       expect(cycleIndex(5, target)).toBe(0);
       expect(cycleRemaining(5, target)).toBe(0);
-      expect(isSyncPulse(5, target)).toBe(false);
     }
-  });
-});
-
-describe("isSyncPulse", () => {
-  it("does not fire on the trivial starting alignment", () => {
-    expect(isSyncPulse(1, 12)).toBe(false);
-    expect(isSyncPulse(0, 12)).toBe(false);
-  });
-  it("does not fire mid-cycle", () => {
-    expect(isSyncPulse(6, 12)).toBe(false);
-    expect(isSyncPulse(12, 12)).toBe(false);
-  });
-  it("fires exactly on the pulse that lands back in phase", () => {
-    expect(isSyncPulse(13, 12)).toBe(true);
-    expect(isSyncPulse(25, 12)).toBe(true);
-  });
-  it("fires once per cycle and no more", () => {
-    const hits = [];
-    for (let n = 1; n <= 40; n++) if (isSyncPulse(n, 12)) hits.push(n);
-    expect(hits).toEqual([13, 25, 37]);
-  });
-  it("lines up with the 90 vs 91 bpm case", () => {
-    const { targetA } = libreCycleTargets(90, 91);
-    expect(isSyncPulse(90, targetA)).toBe(false);
-    expect(isSyncPulse(91, targetA)).toBe(true);
   });
 });
 

@@ -99,13 +99,6 @@ export function cycleRemaining(pulseCount, target) {
   return target - cycleIndex(pulseCount, target);
 }
 
-// True only on a pulse that actually lands back in phase — never on pulse 1
-// (the trivial starting alignment) and never before playback begins.
-export function isSyncPulse(pulseCount, target) {
-  if (!target || target <= 0) return false;
-  return pulseCount > 1 && cycleIndex(pulseCount, target) === 0;
-}
-
 // Tap tempo: registra el toque en `taps` y devuelve el BPM, o null si todavía no
 // alcanza. Tras una pausa larga se empieza de cero: el hueco no es un pulso.
 export const TAP_PAUSA = 3000; // ms
@@ -125,3 +118,6 @@ export function siguientePaso(actual, { bpmStart, bpmMax, increment, onMax }) {
   if (onMax === "restart") return { bpm: bpmStart, fin: false };
   return { bpm: actual, fin: onMax === "stop" };
 }
+
+// 125 → "2:05"
+export const fmtMMSS = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

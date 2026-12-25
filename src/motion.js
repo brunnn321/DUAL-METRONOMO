@@ -1,37 +1,8 @@
-// Fichas de movimiento y lectura del pulso desde el reloj del audio.
+// Lectura del pulso desde el reloj del audio. Cálculo puro, para poder testearlo.
 //
-// Dos cosas viven acá, y las dos son cálculo puro para poder testearlas:
-//
-// 1. Las duraciones y curvas, en un solo sitio. Antes estaban inventadas de a
-//    una en treinta lugares distintos, cada una con su número.
-// 2. El búfer de pulsos: el scheduler anota cada pulso que agenda, y el bucle
-//    de dibujo pregunta "¿dónde estoy ahora?" leyendo el MISMO reloj con el que
-//    suena. Por eso la imagen no se puede despegar del sonido: no hay dos
-//    relojes, hay uno.
-
-// ── fichas ────────────────────────────────────────────────────────────────────
-export const DUR = { fast: 120, base: 200, slow: 400 }; // ms
-
-export const EASE = {
-  entra:  "cubic-bezier(0.16, 1, 0.3, 1)",  // desacelera al llegar
-  sale:   "cubic-bezier(0.7, 0, 0.84, 0)",  // acelera al irse
-  lineal: "linear",                          // avance a ritmo constante
-};
-
-// Lo que se apaga dura menos que lo que se enciende: si no, la interfaz se
-// siente pesada. El 65 % sale de la regla `exit-faster-than-enter`.
-export const salida = (ms) => Math.round(ms * 0.65);
-
-// Caída del brillo de un golpe, de 1 a 0. `t` son segundos desde el golpe.
-// Enciende instantáneo a propósito — el sonido es la causa y suavizar la
-// entrada haría que la imagen llegue tarde — y cae con una exponencial, que es
-// como cae un golpe de verdad.
-export function decay(t, vida = DUR.slow / 1000) {
-  if (!(t >= 0)) return 0;
-  if (t >= vida) return 0;
-  const x = t / vida;
-  return (1 - x) * (1 - x);
-}
+// El scheduler anota cada pulso que agenda, y el bucle de dibujo pregunta
+// "¿dónde estoy ahora?" leyendo el MISMO reloj con el que suena. Por eso la
+// imagen no se puede despegar del sonido: no hay dos relojes, hay uno.
 
 // ── búfer de pulsos ───────────────────────────────────────────────────────────
 // Circular y de tamaño fijo: el scheduler escribe a ritmo de audio y nunca

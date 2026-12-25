@@ -9,24 +9,32 @@ Dual Pulse es una aplicación de metrónomo doble orientada a la práctica rítm
 1. Abre la aplicación. Vas a ver dos metrónomos: **A (rojo)** y **B (celeste)**.
 2. Elige un modo arriba: **DUAL SINC** para polirritmias (4 contra 3, 4 contra 5...), **DUAL TEMPO** para dos tempos independientes, **DUAL POLY** para compases de distinto largo con el mismo pulso.
 3. Pon el BPM y los números que quieras.
-4. Presiona **Espacio** (o el botón verde) para arrancar y parar.
+4. Presiona **Espacio** (o el botón redondo) para arrancar y parar.
 5. Si quieres el patrón dentro de tu programa de música, toca el botón de **exportar** (la flecha hacia abajo, arriba a la izquierda): baja un archivo `.mid` que arrastras a tu proyecto.
 
 Eso es todo. El resto del manual explica cada cosa en detalle.
 
-### Los botones de arriba a la izquierda
+### Los símbolos
 
-| Botón | Qué hace |
-|-------|----------|
-| Círculo/polígono amarillo | Cambia el estilo del visualizador |
-| Flecha hacia abajo | Exporta el patrón actual a un archivo `.mid` |
+En la computadora, deja el puntero encima de un símbolo y aparece su nombre.
 
-### Los botones de arriba a la derecha
-
-| Botón | Qué hace |
-|-------|----------|
-| Pantalla completa | Agranda el visualizador |
-| Bombilla | Destello de pantalla en cada tiempo |
+| Dónde | Símbolo | Qué hace |
+|-------|---------|----------|
+| Arriba, izquierda | Pentágono, círculos o árbol | Cambia el dibujo |
+| Arriba, izquierda | Flecha hacia abajo | Exporta el patrón a un archivo `.mid` |
+| Arriba, centro | Rombo con triángulo | DUAL SINC |
+| Arriba, centro | Flechas | DUAL TEMPO |
+| Arriba, centro | Dos filas de puntos | DUAL POLY |
+| Arriba, derecha | Marco | Pantalla completa |
+| Filas naranja y celeste | − y + | Quita o agrega pulsos a esa voz |
+| Filas naranja y celeste | Puntos | Acentos: toca uno para encenderlo o apagarlo |
+| Filas naranja y celeste | Altavoz | Volumen, silencio y sonidos de esa voz |
+| Fila del tempo | − y + | Baja o sube el BPM; si lo mantienes apretado, sigue solo |
+| Fila del tempo | Mano | Marca el tempo tocando |
+| Abajo | Escalera | Práctica progresiva |
+| Abajo | Teléfono | Vibrar en el tiempo 1 (solo en celulares Android) |
+| Abajo | Bombilla | Luces en cada tiempo |
+| Abajo | Bloques | Secuencia de compases |
 
 ---
 
@@ -50,9 +58,9 @@ Hay tres modos seleccionables en la barra superior:
 | **DUAL TEMPO** | Politempo — dos metrónomos con BPM completamente independientes |
 | **DUAL POLY** | Polimetría con pulso común — mismo BPM, cada uno agrupa en un ciclo de distinta longitud |
 
-Además, el panel **PRÁCTICA** trae una **SECUENCIA** de compases que funciona sobre cualquiera de los tres modos (ver más abajo).
+Además, el símbolo de los bloques abre una **SECUENCIA** de compases que funciona sobre cualquiera de los tres modos (ver más abajo).
 
-**Sobre los nombres.** DUAL TEMPO no es "metrónomos libres": al tener BPM independientes sin unidad compartida, es el terreno del *politempo* — el recurso de Ligeti (*Poème symphonique*, 1962, para 100 metrónomos) y de los cánones de tempo de Conlon Nancarrow. El aro de sincronización de fase de este modo (ver más abajo) muestra en vivo el "punto de convergencia" — el instante exacto en que las dos capas vuelven a coincidir — que es literalmente el recurso formal que Nancarrow inventó para sus estudios de pianola.
+**Sobre los nombres.** DUAL TEMPO no es "metrónomos libres": al tener BPM independientes sin unidad compartida, es el terreno del *politempo* — el recurso de Ligeti (*Poème symphonique*, 1962, para 100 metrónomos) y de los cánones de tempo de Conlon Nancarrow. La cuenta debajo del dibujo (ver más abajo) muestra en vivo el "punto de convergencia" — el instante exacto en que las dos capas vuelven a coincidir — que es literalmente el recurso formal que Nancarrow inventó para sus estudios de pianola.
 
 ---
 
@@ -61,9 +69,9 @@ Además, el panel **PRÁCTICA** trae una **SECUENCIA** de compases que funciona 
 Si solo necesitas un metrónomo estándar, usa **DUAL TEMPO** y no inicies el segundo.
 
 1. Selecciona **DUAL TEMPO** en la barra de modos.
-2. En el panel A (rojo), ajusta el **BPM** con el slider, los botones ±1/±10, o **TAP TEMPO**.
-3. Presiona **PLAY** en el panel A.
-4. Deja el panel B sin iniciar.
+2. Ajusta el **BPM** naranja: escribe el número, usa − y +, o márcalo con la mano.
+3. Toca el triángulo verde junto a ese número.
+4. Deja el celeste sin iniciar.
 
 El metrónomo A sonará centrado (ya que B está inactivo).
 
@@ -71,29 +79,29 @@ El metrónomo A sonará centrado (ya que B está inactivo).
 
 ## Caso 2 — DUAL TEMPO: dos metrónomos independientes (politempo)
 
-Cada panel tiene control total e independiente. Rango de BPM: **1–600**.
+Cada voz tiene control total e independiente. Rango de BPM: **1–600**.
 
-### Controles disponibles en cada panel:
+### Controles de cada voz:
 
-**BPM** — slider de tempo, botones ±1/±10, o **TAP TEMPO** (promedia hasta 6 golpes).
+**BPM** — escribe el número, usa − y +, o marca el tempo con la mano (promedia hasta 6 golpes).
 
-**FIGURAS** — subdivide cada pulso. Valores disponibles: 1 (pulso simple), 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15 subdivisiones por tiempo.
+**Partes del pulso** — los puntos de cada fila: de 1 (pulso simple) a 21. Debajo aparece el nombre: tresillo, quintillo, sietesillo.
 
-**BAR** — contador de compás visible por panel.
+**Contador de compases** — debajo del dibujo, mientras suena.
 
-**Sonido** — selector separado de timbre para el tiempo **FUERTE** y el **DÉBIL**: CLICK, BEEP, WOOD, CLAVE, RIM, HAT.
+**Sonido** — selector separado de timbre para el tiempo **FUERTE** y el **DÉBIL**: Click, Beep, Madera, Clave, Aro, Hi-hat.
 
-**Volumen** — slider individual por metrónomo, y mute.
+**Volumen** — individual por metrónomo, y mute.
 
 **PLAY / STOP** — inicia o detiene ese metrónomo de forma independiente.
 
-### El aro de sincronización de fase
+### Cuándo coinciden
 
-Cuando los dos BPM son distintos, aparece un aro ámbar alrededor del visualizador que marca en vivo cuántos pulsos faltan para que A y B vuelvan a coincidir en fase. El punto se calcula en pulsos reales de audio, no en segundos de reloj. Tocar el punto (playhead) alterna si el conteo sigue a A o a B.
+Los dos círculos entrelazados, debajo del dibujo, dicen cuánto falta para que A y B vuelvan a caer juntas. Mientras suena, la cuenta baja con los pulsos reales de A, no con un reloj aparte.
 
 ### Ejemplo práctico — el phasing de Reich
 
-Pon A a 120 BPM y B a 121 BPM, ambos con pulso simple. Es *It's Gonna Rain* de Steve Reich en miniatura: al principio los pulsos casi coinciden, se van separando de a poco, y el aro de fase muestra el retorno exacto a la alineación.
+Pon A a 120 BPM y B a 121 BPM, ambos con pulso simple. Es *It's Gonna Rain* de Steve Reich en miniatura: al principio los pulsos casi coinciden, se van separando de a poco, y la cuenta muestra el retorno exacto a la alineación.
 
 ---
 
@@ -105,24 +113,24 @@ Los dos metrónomos **siempre duran lo mismo**. Se elige cuántos pulsos caben e
 
 **BPM A** — el tempo de referencia del ciclo completo (1–600).
 
-**A** — cuántos pulsos tiene el metrónomo A en cada ciclo. Valores: 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15.
+**A** — cuántos pulsos tiene el metrónomo A en cada ciclo. De 2 a 21.
 
 **B** — cuántos pulsos tiene B en el mismo ciclo. Mismo rango de valores que A.
 
 El BPM de B se calcula automáticamente: `BPM_B = BPM_A × B / A`.
 
-**Controles de volumen y sonido** — sliders y selectores de timbre para A y B de forma independiente.
+**Controles de volumen y sonido** — en el altavoz de cada voz, por separado.
 
-**INICIAR / DETENER** — el botón único `DualSwitch` arranca y para ambos al mismo tiempo, garantizando que estén siempre sincronizados.
+**INICIAR / DETENER** — el botón redondo arranca y para ambos al mismo tiempo, garantizando que estén siempre sincronizados.
 
 ### ¿Cuándo es realmente una polirritmia?
 
-La app muestra la **relación reducida** debajo del número. Si A y B comparten un divisor común (por ejemplo 8:4), la relación se reduce (a 2:1 en ese caso) y la app avisa que es una **subdivisión, no una polirritmia**: no hay conflicto real de grillas entre las dos capas, es la misma pulsación partida en dos. Una polirritmia verdadera requiere que la relación reducida sea **coprima** — 5:4, 3:2, 7:4, etc. — porque solo ahí las dos capas tienen ataques que no coinciden salvo en el "1".
+La app muestra la **relación reducida** debajo del dibujo. Si A y B comparten un divisor común (por ejemplo 8:4), la relación se reduce (a 2:1 en ese caso) y la app avisa que es una **subdivisión**, no una polirritmia: no hay conflicto real de grillas entre las dos capas, es la misma pulsación partida en dos. Una polirritmia verdadera requiere que la relación reducida sea **coprima** — 5:4, 3:2, 7:4, etc. — porque solo ahí las dos capas tienen ataques que no coinciden salvo en el "1".
 
 Cuando la relación es coprima, la app además marca cuán fácil es de oír:
-- **Se integra como una figura** (3:2, 4:3) — el oído las funde en un solo patrón rítmico.
-- **Se oyen dos capas separadas** (5:4, 7:4) — el oído distingue las dos grillas pero puede seguirlas.
-- **Se oye como textura** (7:5, 11:8 y relaciones mayores) — el oído deja de integrarlas como figura rítmica y las percibe como densidad. No es un error tuyo si no la puedes "sentir": es un límite real de la percepción rítmica.
+- **una figura** (3:2, 4:3) — el oído las funde en un solo patrón rítmico.
+- **dos capas** (5:4, 7:4, 7:5) — el oído distingue las dos grillas pero puede seguirlas.
+- **textura** (11:8 y relaciones mayores) — el oído deja de integrarlas como figura rítmica y las percibe como densidad. No es un error tuyo si no la puedes "sentir": es un límite real de la percepción rítmica.
 
 ### Ejemplo: 3 contra 2 (la polirritmia madre)
 
@@ -148,9 +156,9 @@ Ambos comparten el **mismo BPM** pero cada uno agrupa una cantidad diferente de 
 
 ### Parámetros:
 
-**BPM** — slider compartido para ambos metrónomos (1–600).
+**BPM** — compartido por ambos metrónomos (1–600).
 
-**Tiempos A** — cuántos tiempos tiene el ciclo de A. Valores: 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 15.
+**Tiempos A** — cuántos tiempos tiene el ciclo de A. De 2 a 21.
 
 **Tiempos B** — cuántos tiempos tiene el ciclo de B. Mismo rango.
 
@@ -215,28 +223,29 @@ Si tienes las dos secuencias encendidas, el archivo trae **una pista por voz**, 
 
 ## Práctica
 
-El panel **PRÁCTICA**, presente en los tres modos, tiene dos pestañas.
+Está en los tres modos, en dos símbolos de abajo.
 
-**PROGRESIVA** — sube el BPM automáticamente en pasos: BPM inicial (desde 30), BPM máximo, incremento y segundos entre pasos (desde 1 segundo). El máximo se practica un paso entero; después puedes elegir que se detenga, se mantenga o vuelva a empezar.
+**PROGRESIVA** (la escalera) — sube el BPM automáticamente en pasos: BPM inicial, BPM máximo, incremento y segundos entre pasos (desde 1 segundo). El máximo se practica un paso entero; después puedes elegir que se detenga, se mantenga o vuelva a empezar.
 
 El cambio de tempo es **continuo**: el metrónomo no se corta ni vuelve al pulso 1 en cada incremento, y el contador de compases sigue de largo. El número de BPM destella en amarillo en el instante del cambio, para que distingas si aceleró el metrónomo o aceleraste tú.
 
-**SECUENCIA** — una lista de pasos que se repite en loop. Cada paso es *"N compases de X/Y"*: por ejemplo **2×4/4 · 3×3/4 · 3×6/8**, que es lo que suena en muchos temas con cambio de métrica.
+**SECUENCIA** (los bloques) — una lista de pasos que se repite en loop. Cada paso es *"N compases de X/Y"*: por ejemplo **2×4/4 · 3×3/4 · 3×6/8**, que es lo que suena en muchos temas con cambio de métrica.
 
-**Cada metrónomo tiene su propia secuencia.** En DUAL TEMPO ves dos columnas, A y B, cada una con su lista y su botón de inicio. Puedes poner A en 5/4 a 90 y B en 7/8 a 120 y que corran a la vez, cada uno con su métrica y su tempo. Eso es lo que permite armar compases cruzados de verdad.
+**Cada metrónomo tiene su propia secuencia.** En DUAL TEMPO ves dos cintas, A y B, cada una con sus pasos y su botón de inicio. Puedes poner A en 5/4 a 90 y B en 7/8 a 120 y que corran a la vez, cada uno con su métrica y su tempo. Eso es lo que permite armar compases cruzados de verdad.
 
-La columna de B aparece **solo en DUAL TEMPO**, porque es el único modo con BPM independientes por voz: en DUAL SINC y DUAL POLY el tempo de B lo fija la relación del modo, así que una segunda secuencia no sería independiente. En esos dos modos ves una sola columna, la de A.
+La cinta de B aparece **solo en DUAL TEMPO**, porque es el único modo con BPM independientes por voz: en DUAL SINC y DUAL POLY el tempo de B lo fija la relación del modo, así que una segunda secuencia no sería independiente. En esos dos modos ves una sola cinta, la de A.
 
-- El **punto de la izquierda** apaga un paso. Un paso apagado **ocupa sus compases pero no suena**: eso es el *gap click*, el ejercicio de tocar sin referencia para desarrollar tiempo interno. Ejemplo: `2×4/4` sonando y `2×4/4` apagado te da dos compases con click y dos sin.
-- Los puntos de la derecha muestran en qué compás del paso vas.
+- El **altavoz** del paso lo apaga. Un paso apagado **ocupa sus compases pero no suena**: eso es el *gap click*, el ejercicio de tocar sin referencia para desarrollar tiempo interno. Ejemplo: `2×4/4` sonando y `2×4/4` apagado te da dos compases con click y dos sin.
+- Las barras dentro de cada bloque muestran en qué compás del paso vas.
+- El número después de **÷** divide cada pulso: 3 tresillo, 5 quintillo, 7 sietesillo.
 - **El BPM siempre se refiere a la negra.** En un compás de `x/8` el click va en la corchea, o sea al doble de velocidad que en `x/4` al mismo BPM. Lo que cambia al cambiar de compás no es la velocidad del pulso, sino cuántos pulsos entran antes del acento. Es lo que se lee en una partitura.
 - Cambiar de modo apaga las dos secuencias: el compás de cada voz lo escribe uno solo a la vez.
 
-**Acentos de cada paso.** No hay un editor por fila: se usa el editor de **ACENTOS**, que en DUAL SINC y DUAL POLY está en el panel de BPM y en DUAL TEMPO aparece dentro del panel de cada metrónomo cuando esa voz tiene secuencia encendida. Por defecto sigue al compás que está sonando. **Haz clic en una fila para fijarla**: queda resaltada, el editor dice `PASO 3` y a partir de ahí muestra y edita *ese* compás aunque esté sonando otro. Clic de nuevo en la fila para soltarla. Así puedes agrupar el 6/8 en 3+3 sin tener que atinarle justo al momento en que ese paso suena.
+**Editar un paso.** Toca un bloque y debajo aparecen sus compases, pulsos, figura, partes y acentos. Sin elegir ninguno, se muestra el que está sonando. Al cambiar algo, ese paso queda elegido aunque suene otro; toca el bloque de nuevo para soltarlo.
 
-**Presets.** Debajo de las listas puedes guardar una secuencia con un nombre y recuperarla con un clic. En DUAL TEMPO, los botones **A** y **B** de esa fila eligen a qué voz se guarda y en cuál se carga, así que el mismo preset sirve para las dos. El botón `✕` de cada preset lo borra. Guardar con un nombre que ya existe lo reemplaza.
+**Presets.** Debajo de las cintas puedes guardar una secuencia con un nombre y recuperarla con un clic. En DUAL TEMPO, los botones **A** y **B** de esa fila eligen a qué voz se guarda y en cuál se carga, así que el mismo preset sirve para las dos. El botón `×` de cada preset lo borra. Guardar con un nombre que ya existe lo reemplaza.
 
-Ambas pestañas siguen corriendo aunque colapses el panel o cambies de pestaña; la barra colapsada muestra el tiempo restante o la secuencia activa.
+Las dos siguen corriendo aunque cierres su hoja: debajo del dibujo se ve el tiempo que falta para el próximo aumento, o en qué compás va la secuencia.
 
 ---
 
@@ -244,7 +253,7 @@ Ambas pestañas siguen corriendo aunque colapses el panel o cambies de pestaña;
 
 La app **guarda automáticamente** el estado de ambos metrónomos (BPM, compás, subdivisión, sonidos, volumen, mute) y los parámetros de cada modo en el almacenamiento local del programa, bajo la clave `dualpulse-settings-v1`. Al volver a abrir la app, retoma donde quedaste. El estado guardado incluye la secuencia y los presets de secuencia.
 
-Lo único con guardado manual son los **presets de secuencia** (pestaña SECUENCIA): esos sí se guardan con un nombre que eliges tú.
+Lo único con guardado manual son los **presets de secuencia** (hoja de SECUENCIA): esos sí se guardan con un nombre que eliges tú.
 
 El estado en vivo (si está sonando, en qué tiempo va) nunca se guarda — siempre arranca detenida.
 
@@ -256,15 +265,15 @@ El visualizador central se puede alternar entre tres estilos con el botón de ar
 
 - **Aros** — dos arcos concéntricos (A por fuera, B por dentro) que se llenan al ritmo de cada ciclo, con una onda expansiva en cada "1".
 - **Collar** (*necklace*, por defecto) — un polígono regular de N vértices por metrónomo, con el vértice del "1" marcado. Es la forma estándar de representar ritmos geométricamente en el análisis rítmico comparado (la *necklace notation* de Godfried Toussaint).
-- **Árbol** — la métrica dibujada como un árbol: la raíz es el compás entero, el nivel del medio son los grupos de la agrupación aditiva, y las hojas son los pulsos. A crece hacia arriba y B hacia abajo, las dos apoyadas sobre una misma barra de tiempo, así que se ve dónde coinciden los pulsos de las dos voces y dónde no. Un camino verde marca, en cada voz, la rama que está sonando. Con la secuencia encendida el árbol sigue solo el compás de cada paso.
+- **Árbol** — la métrica dibujada como un árbol: la raíz es el compás entero, el nivel del medio son los grupos de la agrupación aditiva, y las hojas son los pulsos. A crece hacia arriba y B hacia abajo, las dos apoyadas sobre una misma barra de tiempo, así que se ve dónde coinciden los pulsos de las dos voces y dónde no. Un camino de luz marca, en cada voz, la rama que está sonando. Con la secuencia encendida el árbol sigue solo el compás de cada paso.
 
-En DUAL TEMPO, la cuenta de **COINCIDENCIA** —cuántos pulsos faltan para que A y B vuelvan a caer juntas— es un panel plegable que está **abajo, con el resto de los controles**. Plegado ya muestra el número; abrirlo explica cada cuánto se reencuentran los dos tempos.
+Debajo del dibujo, los dos círculos entrelazados dicen cuánto falta para que A y B caigan juntas: en segundos con el metrónomo detenido, y en pulsos de A mientras suena en DUAL TEMPO y DUAL POLY. Cuando caen juntas, un destello dorado une los dos pulsos.
 
-En DUAL TEMPO y DUAL POLY aparece además el **aro de sincronización de fase**: un arco ámbar externo que muestra la fracción del ciclo de re-alineación ya recorrida, con destello blanco en el instante exacto de la sincronía.
+En DUAL SINC, las marcas de alrededor son la grilla común de las dos voces.
 
 Otros controles del visualizador:
 - **Modo foco** (ícono de pantalla completa) — agranda el visualizador a pantalla completa.
-- **Destello de pantalla** (ícono de bombilla) — reemplaza el visualizador por un flash de color a pantalla partida en cada tiempo, con el número de tiempo en grande. Foco y destello son mutuamente excluyentes, y ambos requieren que algo esté sonando.
+- **Destello de pantalla** (ícono de bombilla) — reemplaza el visualizador por un flash de color a pantalla partida en cada tiempo, con el número de tiempo en grande. Foco y destello son mutuamente excluyentes, y el destello requiere que algo esté sonando.
 
 ---
 
@@ -279,7 +288,7 @@ Otros controles del visualizador:
 | RIM | Triangular, 420 Hz — simula rim shot |
 | HAT | Ruido blanco filtrado paso-alto — simula hi-hat |
 
-Cada metrónomo elige un sonido para el tiempo fuerte y otro para el débil de forma independiente. Los volúmenes se aplican tal como los dejas en el slider — la app no aplica multiplicadores internos entre tiempos fuertes, débiles o subdivisiones.
+Cada metrónomo elige un sonido para el tiempo fuerte y otro para el débil de forma independiente. Los volúmenes se aplican tal como los dejas en el control — la app no aplica multiplicadores internos entre tiempos fuertes, débiles o subdivisiones.
 
 ---
 
