@@ -751,7 +751,7 @@ export default function DualMetronome() {
   // Qué tan fácil es de oír la relación de DUAL SINC. Si un lado queda en 1 no
   // hay cruce: es el mismo pulso partido.
   const { num, den, isCoprime } = reduceRatio(relDeriv, relBase);
-  const oido = mode !== "metrica" || seqOnA ? null
+  const oido = mode !== "metrica" || seqOnA || relDeriv === relBase ? null
     : `${isCoprime ? "" : `= ${den}:${num} `}${num === 1 || den === 1 ? "subdivisión" : { integrable: "una figura", separable: "dos capas", textura: "textura" }[perceptualBand(relDeriv, relBase)]}`;
 
   const cambiar = (i, patch) => (i ? changeMetB : changeMetA)(patch);
